@@ -2664,9 +2664,11 @@ dialog.asset-sale-dialog input, dialog.asset-sale-dialog select { height: 34px; 
 .ttabrow .spacer { flex: 1; }
 .ttabrow .tcolmenu { margin-bottom: 4px; flex: none; }
 @media (max-width: 1100px) { .ttabrow { flex-wrap: wrap; } .ttabrow .tstages { flex-wrap: wrap; order: -1; width: 100%; } }
-.ttotals { position: relative; }
-.tt-hide { position: absolute; top: 8px; right: 8px; }
-.ttotals .tt-side { margin-right: 64px; }
+.phead .pside { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-left: auto; }
+.phead .pside .btn { background: var(--card); color: var(--ink-2); border: 1px solid var(--rule-2); box-shadow: none; opacity: 1; }
+.phead .pside .btn:hover { color: var(--ink); border-color: var(--brand-2); }
+/* A hidden part: its Show button stands out so it is easy to bring back. */
+.phead .pside .btn[aria-pressed="false"], .phead .pside .btn[aria-pressed="false"]:focus, .phead .pside .btn[aria-pressed="false"]:hover { background: var(--brand-wash, #EEF0F8); color: var(--brand); border-color: var(--brand-2); font-weight: 600; }
 
 /* Page backgrounds (Appearance → Page background): colour behind every page, from the theme. */
 html[data-bg="aurora"] body { background: radial-gradient(1200px 600px at 0% 0%, color-mix(in srgb, var(--brand-2) 26%, transparent), transparent 60%), radial-gradient(900px 600px at 100% 10%, color-mix(in srgb, var(--hl) 24%, transparent), transparent 60%), radial-gradient(1000px 700px at 50% 100%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 60%), var(--paper); background-attachment: fixed; }

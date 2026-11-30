@@ -634,6 +634,7 @@ export function PageShell({
   u,
   p,
   acts,
+  side,
   tools = true,
   toolProps,
   children,
@@ -642,6 +643,8 @@ export function PageShell({
   u?: string;
   p?: string;
   acts?: React.ReactNode;
+  /** Shown at the right end of the title bar (e.g. show/hide toggles). */
+  side?: React.ReactNode;
   tools?: boolean;
   toolProps?: { search?: boolean; filters?: boolean; period?: boolean };
   children: React.ReactNode;
@@ -662,6 +665,11 @@ export function PageShell({
           </h1>
           {p && <p>{p}</p>}
         </div>
+        {side && (
+          <div className="pside" data-noprint="1">
+            {side}
+          </div>
+        )}
         {tools && <Toolbar {...toolProps} />}
       </div>
       {children}

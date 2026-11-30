@@ -939,20 +939,26 @@ export function TasksPage() {
   // The folder the list is opened on: open tasks, closed tasks, or open High / Urgent ones.
   const [folder, setFolder] = useState<'open' | 'closed' | 'high'>('open');
   const [newest, setNewest] = useState(true);
-  // Totals box can be hidden to give the task list more room; remembered in this browser.
-  const [totalsHidden, setTotalsHidden] = useState(false);
+  // Projects, filters and totals can each be hidden for more room; remembered in this browser.
+  const PANELS = [['projects', 'projects'], ['filters', 'filters'], ['totals', 'totals']] as const;
+  type Panel = (typeof PANELS)[number][0];
+  const [hidden, setHidden] = useState<Record<Panel, boolean>>({ projects: false, filters: false, totals: false });
   useEffect(() => {
-    try { setTotalsHidden(window.localStorage.getItem('tasks-totals-hidden') === '1'); } catch { /* private mode */ }
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('tasks-hidden-panels') || 'null');
+      const legacyTotals = window.localStorage.getItem('tasks-totals-hidden') === '1';
+      setHidden({ projects: !!saved?.projects, filters: !!saved?.filters, totals: saved ? !!saved.totals : legacyTotals });
+    } catch { /* private mode */ }
   }, []);
-  const hideTotals = (v: boolean) => {
-    setTotalsHidden(v);
-    try { window.localStorage.setItem('tasks-totals-hidden', v ? '1' : '0'); } catch { /* private mode */ }
-  };
+  const togglePanel = (k: Panel) => setHidden((h) => {
+    const next = { ...h, [k]: !h[k] };
+    try { window.localStorage.setItem('tasks-hidden-panels', JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  });
   const [pageSize, setPageSize] = useState(100);
   const [shown, setShown] = useState(100);
   const [picked, setPicked] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<string | null>(null);
-  const [showFilters, setShowFilters] = useState(true);
   const [fPeriod, setFPeriod] = useState('');
   const [fMonth, setFMonth] = useState(() => M.dateInput(M.TODAY).slice(0, 7));
   const [fYear, setFYear] = useState(String(M.TODAY.getFullYear()));
@@ -1081,6 +1087,12 @@ export function TasksPage() {
       u="کام"
       p="Everything that needs doing, by project, status and priority."
       tools={false}
+      side={PANELS.map(([k, label]) => (
+        <button key={k} type="button" className="btn sm" aria-pressed={!hidden[k]} onClick={() => togglePanel(k)}
+          title={`${hidden[k] ? 'Show' : 'Hide'} the ${label}`}>
+          <Icon name={hidden[k] ? 'plus' : 'x'} size={12} /> {hidden[k] ? 'Show' : 'Hide'} {label}
+        </button>
+      ))}
       acts={
         <button
           type="button"
@@ -1115,12 +1127,9 @@ export function TasksPage() {
           </div>
         </div>
       )}
-      <section className="task-projects" aria-label="Projects">
+      {!hidden.projects && <section className="task-projects" aria-label="Projects">
         <div className="task-projects-heading">
           <strong>Projects</strong>
-          <button type="button" className="btn sm" aria-expanded={showFilters} aria-controls="task-list-filters" onClick={() => setShowFilters(!showFilters)}>
-            <Icon name="filter" size={14} /> {showFilters ? 'Hide filters' : 'Show filters'}
-          </button>
         </div>
         <div className="task-project-choices" role="group" aria-label="Project tabs">
           <button type="button" aria-pressed={!fProject} onClick={() => { setFProject(''); setPicked([]); setShown(pageSize); }}>All projects</button>
@@ -1136,8 +1145,8 @@ export function TasksPage() {
             ))}
           </div>
         </div>
-      </section>
-      <div className="tfilters" id="task-list-filters" style={showFilters ? undefined : { display: 'none' }}>
+      </section>}
+      <div className="tfilters" id="task-list-filters" style={hidden.filters ? { display: 'none' } : undefined}>
         <input className="f-id" value={fId} onChange={(e) => setFId(e.target.value)} placeholder="ID" aria-label="Filter by ID" />
         <input className="f-text" value={fText} onChange={(e) => setFText(e.target.value)} placeholder="Subject" aria-label="Filter by subject" />
         {M.taskBusinesses().length > 0 && (
@@ -1211,14 +1220,9 @@ export function TasksPage() {
         <button type="button" className="btn sm" onClick={() => setNewest(!newest)} title="Change the order">
           Created On {newest ? '↓' : '↑'}
         </button>
-        {totalsHidden && (
-          <button type="button" className="btn sm" onClick={() => hideTotals(false)} title="Show total tasks, achieved tasks and success ratio">
-            Show totals
-          </button>
-        )}
       </div>
 
-      {!totalsHidden && <div className="ttotals">
+      {!hidden.totals && <div className="ttotals">
         <div className="tt-main">
           <div>
             <span>Total No. of Tasks</span>
@@ -1238,9 +1242,6 @@ export function TasksPage() {
           <span>Planned {hrs(totals.plannedHours)} · spent {hrs(totals.timeSpent)}</span>
           <span>Plan worth {M.fmt(totals.planWorth, 'full')} · plan cost {M.fmt(totals.planCost, 'full')}</span>
         </div>
-        <button type="button" className="btn sm tt-hide" data-noprint="1" onClick={() => hideTotals(true)} title="Hide this box to give the task list more room">
-          <Icon name="x" size={12} /> Hide
-        </button>
       </div>}
 
       {picked.length > 0 && (
