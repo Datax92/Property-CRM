@@ -2655,8 +2655,18 @@ dialog.asset-sale-dialog input, dialog.asset-sale-dialog select { height: 34px; 
 .tfolders .n { min-width: 20px; padding: 1px 7px; border-radius: 10px; background: var(--rule); color: var(--ink-2); font-size: 11.5px; font-weight: 600; text-align: center; }
 .tfolders button[aria-selected="true"] .n { background: var(--brand-wash); color: var(--brand); }
 .tfolders button.hi[aria-selected="true"] .n { background: #FDECEA; color: var(--bad, #C0392B); }
-.tfolders ~ .tlist { border-top-left-radius: 0; }
-.tfolders ~ .tlist .ttable th:first-child { border-top-left-radius: 0; }
+.ttabrow ~ .tlist { border-top-left-radius: 0; }
+.ttabrow ~ .tlist .ttable th:first-child { border-top-left-radius: 0; }
+/* Folder tabs, stage pills and the columns menu share one line. */
+.ttabrow { display: flex; align-items: flex-end; gap: 10px; margin: 8px 0 0; }
+.ttabrow .tfolders { margin: 0; flex: none; }
+.ttabrow .tstages { margin: 0 0 4px; flex-wrap: nowrap; flex: none; }
+.ttabrow .spacer { flex: 1; }
+.ttabrow .tcolmenu { margin-bottom: 4px; flex: none; }
+@media (max-width: 1100px) { .ttabrow { flex-wrap: wrap; } .ttabrow .tstages { flex-wrap: wrap; order: -1; width: 100%; } }
+.ttotals { position: relative; }
+.tt-hide { position: absolute; top: 8px; right: 8px; }
+.ttotals .tt-side { margin-right: 64px; }
 
 /* Page backgrounds (Appearance → Page background): colour behind every page, from the theme. */
 html[data-bg="aurora"] body { background: radial-gradient(1200px 600px at 0% 0%, color-mix(in srgb, var(--brand-2) 26%, transparent), transparent 60%), radial-gradient(900px 600px at 100% 10%, color-mix(in srgb, var(--hl) 24%, transparent), transparent 60%), radial-gradient(1000px 700px at 50% 100%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 60%), var(--paper); background-attachment: fixed; }

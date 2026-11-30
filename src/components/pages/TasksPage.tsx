@@ -939,6 +939,15 @@ export function TasksPage() {
   // The folder the list is opened on: open tasks, closed tasks, or open High / Urgent ones.
   const [folder, setFolder] = useState<'open' | 'closed' | 'high'>('open');
   const [newest, setNewest] = useState(true);
+  // Totals box can be hidden to give the task list more room; remembered in this browser.
+  const [totalsHidden, setTotalsHidden] = useState(false);
+  useEffect(() => {
+    try { setTotalsHidden(window.localStorage.getItem('tasks-totals-hidden') === '1'); } catch { /* private mode */ }
+  }, []);
+  const hideTotals = (v: boolean) => {
+    setTotalsHidden(v);
+    try { window.localStorage.setItem('tasks-totals-hidden', v ? '1' : '0'); } catch { /* private mode */ }
+  };
   const [pageSize, setPageSize] = useState(100);
   const [shown, setShown] = useState(100);
   const [picked, setPicked] = useState<string[]>([]);
@@ -1202,9 +1211,14 @@ export function TasksPage() {
         <button type="button" className="btn sm" onClick={() => setNewest(!newest)} title="Change the order">
           Created On {newest ? '↓' : '↑'}
         </button>
+        {totalsHidden && (
+          <button type="button" className="btn sm" onClick={() => hideTotals(false)} title="Show total tasks, achieved tasks and success ratio">
+            Show totals
+          </button>
+        )}
       </div>
 
-      <div className="ttotals">
+      {!totalsHidden && <div className="ttotals">
         <div className="tt-main">
           <div>
             <span>Total No. of Tasks</span>
@@ -1224,7 +1238,10 @@ export function TasksPage() {
           <span>Planned {hrs(totals.plannedHours)} · spent {hrs(totals.timeSpent)}</span>
           <span>Plan worth {M.fmt(totals.planWorth, 'full')} · plan cost {M.fmt(totals.planCost, 'full')}</span>
         </div>
-      </div>
+        <button type="button" className="btn sm tt-hide" data-noprint="1" onClick={() => hideTotals(true)} title="Hide this box to give the task list more room">
+          <Icon name="x" size={12} /> Hide
+        </button>
+      </div>}
 
       {picked.length > 0 && (
         <div className="tbulk">
@@ -1249,24 +1266,54 @@ export function TasksPage() {
         </div>
       )}
 
-      <div className="tstages" role="tablist" aria-label="Task stage" data-noprint="1">
-        {['', ...M.TASK_STAGES].map((st: string, i: number) => (
-          <button
-            key={st || 'all'}
-            type="button"
-            role="tab"
-            aria-selected={fStage === st}
-            className={st ? `stg-${i - 1}` : ''}
-            onClick={() => {
-              setFStage(st);
-              setPicked([]);
-              setShown(pageSize);
-            }}
-          >
-            {st || 'All stages'}
-            <span className="n">{stageCount(st)}</span>
-          </button>
-        ))}
+      {/* Folders and stages on one line, as the client asked. */}
+      <div className="ttabrow" data-noprint="1">
+        <div className="tfolders" role="tablist" aria-label="Task folders" data-noprint="1">
+          {([
+            ['open', 'Open Tasks'],
+            ['closed', 'Closed Tasks'],
+            ['high', 'High Priority'],
+          ] as const).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={folder === k}
+              className={k === 'high' ? 'hi' : ''}
+              onClick={() => {
+                setFolder(k);
+                setFStatus('');
+                setPicked([]);
+                setShown(pageSize);
+              }}
+            >
+              <Icon name={k === 'closed' ? 'ok' : k === 'high' ? 'warn' : 'grid'} size={14} />
+              {label}
+              <span className="n">{folderCount(k)}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="tstages" role="tablist" aria-label="Task stage" data-noprint="1">
+          {['', ...M.TASK_STAGES].map((st: string, i: number) => (
+            <button
+              key={st || 'all'}
+              type="button"
+              role="tab"
+              aria-selected={fStage === st}
+              className={st ? `stg-${i - 1}` : ''}
+              onClick={() => {
+                setFStage(st);
+                setPicked([]);
+                setShown(pageSize);
+              }}
+            >
+              {st || 'All stages'}
+              <span className="n">{stageCount(st)}</span>
+            </button>
+          ))}
+        </div>
+
         <span className="spacer" />
         <div className="tcolmenu">
           <button type="button" className="btn sm" aria-expanded={colMenu} onClick={() => setColMenu(!colMenu)} title="Show or hide columns">
@@ -1294,34 +1341,8 @@ export function TasksPage() {
               ))}
               <button type="button" className="btn sm" onClick={() => { colPrefs.reset(); setColMenu(false); }}>Show all, reset widths</button>
             </div>
-          )}
-        </div>
-      </div>
-
-      <div className="tfolders" role="tablist" aria-label="Task folders" data-noprint="1">
-        {([
-          ['open', 'Open Tasks'],
-          ['closed', 'Closed Tasks'],
-          ['high', 'High Priority'],
-        ] as const).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={folder === k}
-            className={k === 'high' ? 'hi' : ''}
-            onClick={() => {
-              setFolder(k);
-              setFStatus('');
-              setPicked([]);
-              setShown(pageSize);
-            }}
-          >
-            <Icon name={k === 'closed' ? 'ok' : k === 'high' ? 'warn' : 'grid'} size={14} />
-            {label}
-            <span className="n">{folderCount(k)}</span>
-          </button>
-        ))}
+            )}
+          </div>
       </div>
 
       {moved && (
