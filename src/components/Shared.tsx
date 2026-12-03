@@ -56,7 +56,7 @@ export function Fig({ n, cls = '' }: { n: number; cls?: string }) {
   const p = M.fmtParts(n, numbers);
   return (
     <span className={`fig ${cls}`}>
-      <span className="cur">PKR</span>
+      <span className="cur">Rs</span>
       {p.sign}
       {p.num}
       {p.unit ? <span className="unit">{p.unit}</span> : null}
@@ -66,11 +66,11 @@ export function Fig({ n, cls = '' }: { n: number; cls?: string }) {
 
 export function FigText({ str, cls = '' }: { str: string; cls?: string }) {
   // The minus may come before or after the currency; it is shown after it.
-  const m = String(str).match(/^(−?)PKR\s+(−?.+?)(?:\s+(Cr|Lakh|B|M|K))?$/);
+  const m = String(str).match(/^(−?)(?:PKR|Rs)\s+(−?.+?)(?:\s+(Cr|Lakh|B|M|K))?$/);
   if (!m) return <span className={`fig ${cls}`}>{str}</span>;
   return (
     <span className={`fig ${cls}`}>
-      <span className="cur">PKR</span>
+      <span className="cur">Rs</span>
       {m[1]}
       {m[2]}
       {m[3] ? <span className="unit">{m[3]}</span> : null}

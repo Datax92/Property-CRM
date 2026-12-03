@@ -277,9 +277,9 @@ export function Menus() {
     );
   } else if (id === 'numbers') {
     const numOpts: [string, string, string][] = [
-      ['cr', 'Crore / Lakh', 'PKR 13.5 Cr'],
-      ['m', 'Million', 'PKR 135.1M'],
-      ['full', 'Full digits', 'PKR 135,148,500'],
+      ['cr', 'Crore / Lakh', 'Rs 13.5 Cr'],
+      ['m', 'Million', 'Rs 135.1M'],
+      ['full', 'Full digits', 'Rs 135,148,500'],
     ];
     inner = (
       <>

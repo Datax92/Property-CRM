@@ -117,7 +117,7 @@ export function MonthlyReport({
 
   type Row = { id: string; label: string; kind?: 'h' | 't' | 'g'; get?: (m: any) => number; total?: number | null; fmt?: (n: number) => string; tone?: boolean };
   const allRows: Row[] = [
-    { id: 'h-profit', label: 'PROFIT — AS IN THE P&L', kind: 'h' },
+    { id: 'h-profit', label: 'PROFIT', kind: 'h' },
     { id: 'revenue', label: 'Revenue', get: (m) => m.revenue, total: sum('revenue') },
     ...(sum('otherIncome') > 0 ? [{ id: 'otherIncome', label: '  of which other income', get: (m: any) => m.otherIncome, total: sum('otherIncome') }] : []),
     { id: 'sold', label: 'Plots sold', get: (m) => m.sold, total: sum('sold'), fmt: (n) => M.fmtNum(n) },
@@ -135,9 +135,9 @@ export function MonthlyReport({
           { id: 'afterPersonal', label: 'Left after personal spending', kind: 't' as const, get: (m: any) => m.afterPersonal, total: sum('afterPersonal'), tone: true },
         ]
       : []),
-    { id: 'target', label: `Monthly target (${pct(rep.targetPct)} of ${money(+target.capital || 0)})`, get: (m) => m.target, total: sum('target') },
-    { id: 'vsTarget', label: 'Achieved profit ahead / behind target', kind: 't', get: (m) => m.vsTarget, total: sum('vsTarget'), tone: true },
-    { id: 'h-holds', label: 'NET WORTH — AT MONTH END', kind: 'h' },
+    { id: 'target', label: 'Monthly target', get: (m) => m.target, total: sum('target') },
+    { id: 'vsTarget', label: 'Achieved profit vs target', kind: 't', get: (m) => m.vsTarget, total: sum('vsTarget'), tone: true },
+    { id: 'h-holds', label: 'NET WORTH', kind: 'h' },
     { id: 'property', label: 'Inventory (plots at landed cost)', get: (m) => m.holdings.property, total: null },
     ...rep.types.map((t: string) => ({ id: 'type:' + t, label: t + ' (at cost)', get: (m: any) => m.holdings.byType[t] || 0, total: null })),
     { id: 'cashInHand', label: 'Cash in hand', get: (m) => m.holdings.cashInHand, total: null },
@@ -297,7 +297,7 @@ export function MonthlyReport({
               <table className="tbl mr-tbl">
                 <thead>
                   <tr>
-                    <th>{forPrint ? `${year} · amounts in PKR` : year}</th>
+                    <th>{forPrint ? `${year} · amounts in Rs` : year}</th>
                     {months.map((m, i) => (
                       <th key={m.month} className={`r ${i === sel ? 'mr-sel' : ''}`}>
                         {m.label}
@@ -318,7 +318,7 @@ export function MonthlyReport({
                       );
                     }
                     // On paper the currency is named once, in the corner, so every figure fits its column.
-                    const show = row.fmt || (forPrint ? (n: number) => money(n).replace('PKR ', '') : money);
+                    const show = row.fmt || (forPrint ? (n: number) => money(n).replace('Rs ', '') : money);
                     const cell = (v: number) => (
                       <span className={row.tone ? (v > 0 ? 'pos' : v < 0 ? 'neg' : '') : ''}>{show(v)}</span>
                     );
@@ -407,7 +407,7 @@ export function MonthlyReport({
             <div className="mr-target-row">
               {(
                 [
-                  ['capital', 'Capital (PKR)'],
+                  ['capital', 'Capital (Rs)'],
                   ['inflation', 'Inflation % a month'],
                   ['growth', 'Growth % a month'],
                   ['profit', 'Profit % a month'],

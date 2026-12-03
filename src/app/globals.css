@@ -2722,3 +2722,14 @@ html[data-bg="tint"] body { background: linear-gradient(180deg, var(--brand-wash
   .tsum-graph, .tsum { break-inside: avoid; }
   .tcol-resize, .tcolmenu { display: none !important; }
 }
+
+/* Printed dashboard (revision 30.11.2026): every figure stays inside its card and its column.
+   The card figures shrink with the card's width; the month table sizes its columns to the figures. */
+.mr-print .mr-kpis .kpi { min-width: 0; overflow: hidden; container-type: inline-size; }
+.mr-print .mr-kpis .kpi .k { font-size: 8pt; white-space: normal; overflow: visible; line-height: 1.15; }
+.mr-print .mr-kpis .kpi .v { font-size: min(12pt, 10.5cqi); white-space: nowrap; letter-spacing: -.01em; }
+.mr-print .mr-kpis .kpi .f, .mr-print .mr-kpis .mr-chip { font-size: min(7.5pt, 7.5cqi); }
+.mr-print .mr-kpis .mr-chip { white-space: normal; }
+.mrp-page .mr-tbl { table-layout: auto; font-size: 7.5pt; }
+.mrp-page .mr-tbl th:first-child, .mrp-page .mr-tbl td:first-child { width: auto; min-width: 26mm; max-width: 42mm; white-space: normal; }
+.mrp-page .mr-tbl td, .mrp-page .mr-tbl th { padding: 2px 3px; overflow: visible; letter-spacing: -.01em; }
