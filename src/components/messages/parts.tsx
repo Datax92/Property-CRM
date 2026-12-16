@@ -5,6 +5,7 @@ import './messages.css';
 import { useMessages, useMessagesOptional } from '../../context/MessagesContext';
 import { avatarHue, FLAGS, flagOf, type FlagId, type Member, type Message } from '../../lib/messages';
 import { RECORD_KINDS, kindOf, recordLink, searchRecords } from '../../lib/record-links';
+import { useApp } from '../../context/AppContext';
 
 /* ------------------------------ icons ------------------------------ */
 
@@ -457,6 +458,9 @@ export function PeoplePicker({
 export type RecordRef = { coll: string; id: string; label: string; module: string };
 
 export function RecordPicker({ value, onChange }: { value: RecordRef | null; onChange: (r: RecordRef | null) => void }) {
+  // Only kinds of record this login can open.
+  const { denied } = useApp();
+  const kinds = RECORD_KINDS.filter((k) => !denied(k.need));
   const [coll, setColl] = useState('sales');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
@@ -486,7 +490,7 @@ export function RecordPicker({ value, onChange }: { value: RecordRef | null; onC
   return (
     <div className="mx-recpick" ref={box}>
       <select className="fldsel" value={coll} onChange={(e) => { setColl(e.target.value); setQ(''); }} aria-label="Kind of record">
-        {RECORD_KINDS.map((k) => (
+        {kinds.map((k) => (
           <option key={k.coll} value={k.coll}>
             {k.module}
           </option>

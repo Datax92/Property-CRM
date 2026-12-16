@@ -5,7 +5,7 @@ import { useApp } from '../../context/AppContext';
 import { useMessages } from '../../context/MessagesContext';
 import { PageShell } from '../Shared';
 import { PAGE_META } from '../../lib/constants';
-import { createStaffAccount, sendStaffReset, updateMember, validateStaff, type Member } from '../../lib/messages';
+import { ACCESS_LEVELS, accessOf, createStaffAccount, sendStaffReset, updateMember, validateStaff, type Access, type Member } from '../../lib/messages';
 import { Avatar, listTime, MIcon } from './parts';
 
 /** A password that is easy to read out: no 0/O or 1/l, with a digit and a symbol. */
@@ -59,9 +59,9 @@ export function TeamPage() {
     >
       <div className="note calm mx-note">
         <div>
-          <b>What a staff login can do.</b> Send and receive messages, approve or reject what is sent to them, and see the
-          name of the record a message is about. They <b>cannot</b> open properties, sales, cost sheets, money or any other
-          business record: the database refuses them, not just the screen.
+          <b>Three levels of access.</b> <b>Messages only</b> — messages and approvals, no business records. <b>Partial</b> — the
+          day-to-day work (tasks, properties, cost sheets, sales and invoices, agents) without the company’s money. <b>Full</b> —
+          everything you see. Only you add people or change their level.
         </div>
       </div>
       {error && (
@@ -102,6 +102,25 @@ export function TeamPage() {
                     </div>
                     <div className="mx-team-st">
                       <span className={`tag ${!m.staff ? 'new' : m.active ? 'ok' : 'mute'}`}>{!m.staff ? 'Administrator' : m.active ? 'Active' : 'Switched off'}</span>
+                      {m.staff && (
+                        <select
+                          className={`fldsel mx-lvl lvl-${m.access}`}
+                          value={m.access}
+                          disabled={busy === m.uid}
+                          aria-label={`Access for ${m.name}`}
+                          title="Access level — they are asked to sign in again when it changes"
+                          onChange={(e) => {
+                            const access = e.target.value as Access;
+                            run(m.uid, () => updateMember(m.uid, { access }), `${m.name}: ${accessOf(access).label}`);
+                          }}
+                        >
+                          {ACCESS_LEVELS.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       {m.createdAt && <small>Added {listTime(m.createdAt)}</small>}
                     </div>
                     <div className="mx-team-acts">
@@ -157,10 +176,16 @@ export function TeamPage() {
 
 function AddPerson({ members, onClose }: { members: Member[]; onClose: () => void }) {
   const { toast } = useApp();
-  const [v, setV] = useState({ name: '', email: '', title: '', password: makePassword() });
+  const [v, setV] = useState<{ name: string; email: string; title: string; password: string; access: Access }>({
+    name: '',
+    email: '',
+    title: '',
+    password: makePassword(),
+    access: 'messages',
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [made, setMade] = useState<{ email: string; password: string } | null>(null);
+  const [made, setMade] = useState<{ email: string; password: string; access: Access } | null>(null);
   const [show, setShow] = useState(true);
 
   const set = (k: keyof typeof v, val: string) => {
@@ -175,7 +200,7 @@ function AddPerson({ members, onClose }: { members: Member[]; onClose: () => voi
     setSaving(true);
     try {
       await createStaffAccount(v);
-      setMade({ email: v.email.trim().toLowerCase(), password: v.password });
+      setMade({ email: v.email.trim().toLowerCase(), password: v.password, access: v.access });
       toast(`${v.name.trim()} can now sign in`);
     } catch (err: any) {
       setErrors({ _form: String(err && err.message ? err.message : err) });
@@ -185,7 +210,7 @@ function AddPerson({ members, onClose }: { members: Member[]; onClose: () => voi
   };
 
   if (made) {
-    const text = `CRM login\nAddress: ${typeof window !== 'undefined' ? window.location.origin : ''}\nEmail: ${made.email}\nPassword: ${made.password}`;
+    const text = `CRM login\nAddress: ${typeof window !== 'undefined' ? window.location.origin : ''}\nEmail: ${made.email}\nPassword: ${made.password}\nAccess: ${accessOf(made.access).label}`;
     return (
       <div className="panel mx-add done">
         <div className="panel-b">
@@ -226,7 +251,7 @@ function AddPerson({ members, onClose }: { members: Member[]; onClose: () => voi
     >
       <div className="panel-h">
         <h3>Add a person</h3>
-        <span className="sub">They get their own login, with Messages only.</span>
+        <span className="sub">They get their own login, with the access you choose.</span>
       </div>
       <div className="panel-b mx-add-g">
         <div className="fld">
@@ -255,6 +280,31 @@ function AddPerson({ members, onClose }: { members: Member[]; onClose: () => voi
             </button>
           </div>
           {errors.password ? <span className="bad">{errors.password}</span> : <span className="hint">At least 8 characters.</span>}
+        </div>
+      </div>
+      <div className="panel-b mx-levels-w" style={{ paddingTop: 0 }}>
+        <span className="mx-levels-h">Access</span>
+        <div className="mx-levels" role="radiogroup" aria-label="Access level">
+          {ACCESS_LEVELS.map((a, i) => (
+            <button
+              key={a.id}
+              type="button"
+              role="radio"
+              aria-checked={v.access === a.id}
+              className={`mx-level lvl-${a.id} ${v.access === a.id ? 'on' : ''}`}
+              onClick={() => setV((x) => ({ ...x, access: a.id }))}
+            >
+              <span className="mx-level-top">
+                <span className="mx-level-n">{i + 1}</span>
+                <b>{a.label}</b>
+                <span className="mx-level-tick" aria-hidden="true">
+                  <MIcon name="check" size={12} />
+                </span>
+              </span>
+              <span className="mx-level-yes">{a.sees}</span>
+              <span className="mx-level-no">{a.not}</span>
+            </button>
+          ))}
         </div>
       </div>
       {errors._form && (

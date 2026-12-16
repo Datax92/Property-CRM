@@ -1,6 +1,10 @@
 rules_version = '2';
 
-// One administrator with the whole portal, plus staff logins that have Messages only.
+// One administrator with the whole portal, plus staff logins at one of three levels:
+//   messages — Messages only, no business records;
+//   partial  — the business records except salaries (the app also hides the money screens);
+//   full     — every business record.
+// Only the administrator adds logins or changes a level; no login can change its own.
 //
 // The administrator is the UID below (Azmat), as shown in Firebase Console → Authentication → Users.
 // Staff logins are made by the administrator in the app (Admin → Team & logins): each has a
@@ -30,9 +34,22 @@ service cloud.firestore {
         && profile().get('active', true) == true;
     }
 
+    function access() {
+      return profile().get('access', 'messages');
+    }
+
     // ── The administrator: everything (the business records, the team, every message). ──
     match /{document=**} {
       allow read, write: if isAdmin();
+    }
+
+    // ── Business records: Full logins have them all, Partial logins all but salaries. ──
+    match /{coll}/{rest=**} {
+      allow read, write: if coll in ['projects', 'agents', 'properties', 'sales', 'costSheets', 'invoices',
+          'expenses', 'payments', 'commissions', 'taxes', 'salaries', 'bills', 'zakat', 'audit', 'tasks',
+          'taskProjects', 'projectPlans', 'income', 'categories']
+        && isStaff()
+        && (access() == 'full' || (access() == 'partial' && coll != 'salaries'));
     }
 
     // ── The team list: staff see who they can message; only the administrator changes it. ──

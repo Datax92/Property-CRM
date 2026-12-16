@@ -79,6 +79,34 @@ export interface Message {
   state: Record<string, MsgState>;
 }
 
+export type Access = 'messages' | 'partial' | 'full';
+
+/** The three levels a staff login can have, from least to most. */
+export const ACCESS_LEVELS: { id: Access; label: string; short: string; sees: string; not: string }[] = [
+  {
+    id: 'messages',
+    label: 'Messages only',
+    short: 'Messages',
+    sees: 'Send and receive messages, approve or reject what is sent to them.',
+    not: 'No business records at all — the database refuses them.',
+  },
+  {
+    id: 'partial',
+    label: 'Partial access',
+    short: 'Partial',
+    sees: 'Messages, tasks, properties, cost sheets, sales and invoices, agents and commissions.',
+    not: 'No company money: dashboard figures, P&L, cash and bank, expenses, salaries, tax, zakat, payables or admin.',
+  },
+  {
+    id: 'full',
+    label: 'Full access',
+    short: 'Full',
+    sees: 'Everything you see: every register, report and figure, and can add, edit and delete records.',
+    not: 'Cannot add or change logins, or read other people’s messages. Only you can.',
+  },
+];
+export const accessOf = (id?: string | null) => ACCESS_LEVELS.find((a) => a.id === id) || ACCESS_LEVELS[0];
+
 export interface Member {
   uid: string;
   name: string;
@@ -88,6 +116,8 @@ export interface Member {
   /** A staff login (made by the admin). The admin's own profile is not staff. */
   staff: boolean;
   active: boolean;
+  /** For a staff login: what it may use. */
+  access: Access;
   createdAt: Date | null;
 }
 
@@ -194,6 +224,7 @@ function readMember(id: string, raw: any): Member {
     initials: raw.initials || initialsOf(name),
     staff: raw.staff === true,
     active: raw.active !== false,
+    access: raw.access === 'partial' || raw.access === 'full' ? raw.access : 'messages',
     createdAt: toDate(raw.createdAt),
   };
 }
@@ -407,6 +438,7 @@ export interface StaffInput {
   email: string;
   password: string;
   title: string;
+  access: Access;
 }
 
 export function validateStaff(v: StaffInput, members: Member[]): Record<string, string> {
@@ -454,6 +486,7 @@ export async function createStaffAccount(v: StaffInput): Promise<string> {
         role: 'Staff',
         staff: true,
         active: true,
+        access: v.access,
         createdAt: serverTimestamp(),
       });
     } catch (err) {
@@ -469,7 +502,7 @@ export async function createStaffAccount(v: StaffInput): Promise<string> {
   }
 }
 
-export async function updateMember(uid: string, patch: Partial<Pick<Member, 'name' | 'title' | 'active'>>): Promise<void> {
+export async function updateMember(uid: string, patch: Partial<Pick<Member, 'name' | 'title' | 'active' | 'access'>>): Promise<void> {
   const fields: Record<string, any> = { ...patch };
   if (patch.name !== undefined) {
     fields.name = patch.name.trim();

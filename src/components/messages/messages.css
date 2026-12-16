@@ -450,3 +450,34 @@ button.mx-rec:hover { border-style: solid; border-color: var(--brand-2); backgro
 
 /* A notice above the panes takes room from them, so the page does not scroll twice. */
 .mx-split.has-note { height: calc(100vh - var(--nav-h) - 230px); }
+
+/* ---------- access levels (Team & logins) ---------- */
+.mx-levels-h { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+.mx-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.mx-level {
+  position: relative; display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 12px 14px;
+  border: 1px solid var(--rule-2); border-radius: 6px; background: var(--card);
+  transition: border-color .15s, box-shadow .2s, transform .15s var(--ease), background .15s;
+}
+.mx-level:hover { border-color: var(--brand-edge); transform: translateY(-1px); box-shadow: var(--sh-2); }
+.mx-level.on { border-color: var(--brand-2); background: var(--brand-wash); box-shadow: 0 0 0 3px rgba(43,76,155,.14); }
+.mx-level-top { display: flex; align-items: center; gap: 8px; }
+.mx-level-top b { font-size: 14px; color: var(--ink); }
+.mx-level-n {
+  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  background: var(--paper-2); color: var(--ink-2); flex: 0 0 22px;
+}
+.mx-level.lvl-messages .mx-level-n { background: #E7E9ED; }
+.mx-level.lvl-partial .mx-level-n { background: var(--warn-wash); color: var(--warn); }
+.mx-level.lvl-full .mx-level-n { background: var(--good-wash); color: var(--good); }
+.mx-level-tick {
+  margin-left: auto; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  border: 1.5px solid var(--rule-2); color: transparent; transition: background .15s, border-color .15s, color .15s;
+}
+.mx-level.on .mx-level-tick { background: var(--brand-2); border-color: var(--brand-2); color: #fff; animation: o-pop .25s var(--ease) both; }
+.mx-level-yes { font-size: 12.5px; color: var(--ink-2); line-height: 1.45; }
+.mx-level-no { font-size: 12px; color: var(--ink-3); line-height: 1.45; }
+.mx-lvl { height: 26px; font-size: 12px; padding: 0 6px; }
+.mx-lvl.lvl-partial { color: var(--warn); }
+.mx-lvl.lvl-full { color: var(--good); }
+@media (max-width: 900px) { .mx-levels { grid-template-columns: 1fr; } }

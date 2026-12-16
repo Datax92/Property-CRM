@@ -11,6 +11,8 @@ export interface RecordKind {
   label: (r: any) => string;
   /** Menu path the record is listed on. */
   path: (r: any) => string;
+  /** The access a login needs to see this kind (as in the menus). */
+  need?: string;
 }
 
 const join = (...parts: any[]) => parts.filter((x) => x != null && String(x).trim() && x !== '—').join(' · ');
@@ -31,15 +33,15 @@ export const RECORD_KINDS: RecordKind[] = [
     path: invoicePath,
   },
   { coll: 'tasks', module: 'Task', label: (r) => join(r.id, r.text), path: () => 'tasks/list' },
-  { coll: 'agents', module: 'Agent', label: (r) => join(r.id, r.name), path: () => 'agents/directory' },
+  { coll: 'agents', module: 'Agent', label: (r) => join(r.id, r.name), path: () => 'agents/directory', need: 'agents' },
   { coll: 'commissions', module: 'Commission', label: (r) => join(r.id, r.agent, r.property), path: () => 'agents/commissions' },
-  { coll: 'expenses', module: 'Expense', label: (r) => join(r.id, r.category, r.vendor), path: (r) => (r.group === 'Assets' ? 'finance/assets' : 'costs/expenses') },
-  { coll: 'bills', module: 'Bill', label: (r) => join(r.id, r.type, r.vendor, r.period), path: () => 'costs/bills' },
-  { coll: 'salaries', module: 'Salary', label: (r) => join(r.id, r.employee, r.month), path: () => 'costs/salaries' },
-  { coll: 'income', module: 'Income', label: (r) => join(r.id, r.category, r.party), path: () => 'income/register' },
-  { coll: 'payments', module: 'Transaction', label: (r) => join(r.id, r.party, r.category), path: () => 'admin/transactions' },
-  { coll: 'taxes', module: 'Tax', label: (r) => join(r.id, r.type || r.kind, r.period), path: () => 'costs/tax' },
-  { coll: 'zakat', module: 'Zakat', label: (r) => join(r.id, r.year || r.period), path: () => 'costs/zakat' },
+  { coll: 'expenses', module: 'Expense', label: (r) => join(r.id, r.category, r.vendor), path: (r) => (r.group === 'Assets' ? 'finance/assets' : 'costs/expenses'), need: 'expenses' },
+  { coll: 'bills', module: 'Bill', label: (r) => join(r.id, r.type, r.vendor, r.period), path: () => 'costs/bills', need: 'bills' },
+  { coll: 'salaries', module: 'Salary', label: (r) => join(r.id, r.employee, r.month), path: () => 'costs/salaries', need: 'salaries' },
+  { coll: 'income', module: 'Income', label: (r) => join(r.id, r.category, r.party), path: () => 'income/register', need: 'pnl' },
+  { coll: 'payments', module: 'Transaction', label: (r) => join(r.id, r.party, r.category), path: () => 'admin/transactions', need: 'transactions' },
+  { coll: 'taxes', module: 'Tax', label: (r) => join(r.id, r.type || r.kind, r.period), path: () => 'costs/tax', need: 'tax' },
+  { coll: 'zakat', module: 'Zakat', label: (r) => join(r.id, r.year || r.period), path: () => 'costs/zakat', need: 'zakat' },
 ];
 
 export const kindOf = (coll?: string | null) => RECORD_KINDS.find((k) => k.coll === coll) || null;

@@ -26,7 +26,11 @@ export function AccountPage() {
       case 'Agent':
         return 'Your assigned properties, your customers and your own commission only.';
       case 'Staff':
-        return 'Messages: send and receive messages and approvals with the team. Business records stay with the administrator.';
+        return 'Messages only: send and receive messages and approvals with the team. Business records stay with the administrator.';
+      case 'Partial':
+        return 'Partial access: messages, tasks, properties, cost sheets, sales and invoices, and agents. Company money screens are not included.';
+      case 'Full':
+        return 'Full access: every register, report and figure. Only the administrator manages logins.';
       default:
         return '';
     }

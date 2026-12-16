@@ -1,7 +1,7 @@
 export interface User {
   id: string;
   name: string;
-  role: 'CEO' | 'Accountant' | 'Manager' | 'Agent' | 'Staff';
+  role: 'CEO' | 'Accountant' | 'Manager' | 'Agent' | 'Staff' | 'Partial' | 'Full';
   title: string;
   initials: string;
   office: string;
@@ -9,8 +9,10 @@ export interface User {
   /** Firebase sign-in ID. Messages are addressed by it. */
   uid?: string;
   email?: string;
-  /** A staff login: sees only Messages, never the business records. */
+  /** A login made by the administrator (not the administrator). */
   staff?: boolean;
+  /** What a staff login may use: Messages only, the operations screens, or everything. */
+  access?: 'messages' | 'partial' | 'full';
 }
 
 export interface NavTab {

@@ -118,7 +118,7 @@ export function HomePage() {
   const count = (n: number, one: string, many: string) => `${M.fmtNum(n)} ${n === 1 ? one : many}`;
 
   const TILES: Record<string, Tile> = {
-    dashboard: { icon: 'dashboard', label: 'Dashboard', value: 'Key figures & monthly report', go: 'dashboard/overview' },
+    dashboard: { icon: 'dashboard', label: 'Dashboard', value: 'Key figures & monthly report', go: 'dashboard/overview', need: 'dashboard' },
     pnl: {
       icon: 'pnl',
       label: 'P/L Tracking Calendar Year',
@@ -154,7 +154,7 @@ export function HomePage() {
     projects: { icon: 'projects', label: 'Revenue by Projects', value: count(projects, 'active project', 'active projects'), go: 'properties/projects' },
     tax: { icon: 'tax', label: 'Taxes & CGT', value: money(k.taxBooked), go: 'costs/tax', need: 'tax' },
     zakat: { icon: 'zakat', label: 'Zakat', value: money(k.zakatRemaining) + ' due', go: 'costs/zakat', need: 'zakat' },
-    charity: { icon: 'charity', label: 'Charity', value: money(charity), go: 'costs/charity' },
+    charity: { icon: 'charity', label: 'Charity', value: money(charity), go: 'costs/charity', need: 'charity' },
     commission: { icon: 'commission', label: 'Agent Commission', value: money(k.commission), go: 'agents/commissions' },
     inventory: { icon: 'inventory', label: 'Inventory', value: count(k.counts.unsold, 'property held', 'properties held'), go: 'properties/inventory' },
     assets: { icon: 'assets', label: 'Assets', value: money(assetsHeld), go: 'finance/assets', need: 'pnl' },

@@ -19,7 +19,9 @@ import * as M from '../lib/re-data';
 export function AppShell() {
   const { user: authUser, loading } = useAuth();
   const { setUser, refreshData, toast, page, tab, goto, user: appUser } = useApp();
-  const staff = !!authUser?.staff;
+  // A Messages-only login has no business screens; Partial and Full logins load the records.
+  const staff = !!authUser?.staff && (authUser.access || 'messages') === 'messages';
+  const partial = !!authUser?.staff && authUser.access === 'partial';
   const mainRef = useRef<HTMLElement | null>(null);
   const [dbError, setDbError] = useState<string | null>(null);
 
@@ -41,10 +43,11 @@ export function AppShell() {
     if (staff && page !== 'messages' && page !== 'account' && page !== 'appearance') goto('messages/inbox');
   }, [staff, page, goto]);
 
-  // Bind live Firestore real-time listeners. A staff login never loads the business records:
-  // the database would refuse them, and the portal would read as "not connected".
+  // Bind live Firestore real-time listeners. A Messages-only login never loads the business
+  // records: the database would refuse them, and the portal would read as "not connected".
+  // A Partial login never loads salaries, which the database keeps from it.
   useEffect(() => {
-    if (!authUser || authUser.staff) return;
+    if (!authUser || staff) return;
     const unsubscribe = syncFirestoreData(() => {
       // Saved cost sheets take in whatever their records changed, and every invoice and deal gets
       // its mirror; once everything is up to date this does nothing.
@@ -53,9 +56,9 @@ export function AppShell() {
         M.ensureMirrors();
       }
       refreshData();
-    });
+    }, partial ? ['salaries'] : []);
     return () => unsubscribe();
-  }, [authUser, refreshData]);
+  }, [authUser, staff, partial, refreshData]);
 
   // A record that fails to reach the database must be visible, not just logged.
   useEffect(() => {

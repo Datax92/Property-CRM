@@ -9,8 +9,8 @@ export const NAV: NavSection[] = [
     group: 'Main',
     tabs: [
       { id: 'home', label: 'Home' },
-      { id: 'overview', label: 'Dashboard' },
-      { id: 'more', label: 'More details' },
+      { id: 'overview', label: 'Dashboard', need: 'dashboard' },
+      { id: 'more', label: 'More details', need: 'dashboard' },
       { id: 'alerts', label: 'Alerts' },
     ],
   },
@@ -148,7 +148,7 @@ export const NAV: NavSection[] = [
       { id: 'bills', label: 'Bills', need: 'bills' },
       { id: 'tax', label: 'Tax', need: 'tax' },
       { id: 'zakat', label: 'Zakat', need: 'zakat' },
-      { id: 'charity', label: 'Charity' },
+      { id: 'charity', label: 'Charity', need: 'charity' },
       { id: 'categories', label: 'Categories', need: 'expenses' },
     ],
   },
@@ -162,7 +162,7 @@ export const NAV: NavSection[] = [
       { id: 'transactions', label: 'Transactions', need: 'transactions' },
       { id: 'audit', label: 'Audit trail', need: 'audit' },
       { id: 'team', label: 'Team & logins', need: 'team' },
-      { id: 'users', label: 'Admin account' },
+      { id: 'users', label: 'Admin account', need: 'adminAccount' },
     ],
   },
 ];

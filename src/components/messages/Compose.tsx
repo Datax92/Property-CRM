@@ -16,7 +16,7 @@ export function ComposeModal() {
 }
 
 function ComposeForm() {
-  const { compose, closeCompose, members, me, isAdmin, send, nameOf } = useMessages();
+  const { compose, closeCompose, members, me, hasRecords, send, nameOf } = useMessages();
   const preset = compose || {};
   const replyTo = preset.replyTo || null;
 
@@ -160,7 +160,7 @@ function ComposeForm() {
                 </div>
               </div>
 
-              {isAdmin && (
+              {hasRecords && (
                 <div className="mx-row">
                   <label>About</label>
                   <div className="mx-row-f">
@@ -168,7 +168,7 @@ function ComposeForm() {
                   </div>
                 </div>
               )}
-              {!isAdmin && record && (
+              {!hasRecords && record && (
                 <div className="mx-row">
                   <label>About</label>
                   <div className="mx-row-f">

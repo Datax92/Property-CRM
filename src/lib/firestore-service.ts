@@ -181,7 +181,8 @@ export function ledgersLoaded(): boolean {
   return activeUnsubscribers.length > 0 && loaded.size >= COLLECTIONS.length && !readError;
 }
 
-export function syncFirestoreData(onUpdate: () => void): () => void {
+/** Ledgers the signed-in login may not read are not asked for: they count as loaded and empty. */
+export function syncFirestoreData(onUpdate: () => void, skip: string[] = []): () => void {
   const db = getFirebaseFirestore();
   if (!db) {
     return () => {};
@@ -194,6 +195,11 @@ export function syncFirestoreData(onUpdate: () => void): () => void {
   setReadError(null);
 
   COLLECTIONS.forEach((colName) => {
+    if (skip.includes(colName)) {
+      (M.DATA as any)[colName] = [];
+      loaded.add(colName);
+      return;
+    }
     try {
       const q = collection(db, colName);
       const unsub = onSnapshot(

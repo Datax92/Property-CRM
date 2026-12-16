@@ -114,13 +114,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isStaff) {
       if (profileData.active === false) throw new NotAllowed(SWITCHED_OFF);
       const name = profileData.name || fbUser.displayName || email || 'Staff';
+      // The access level the administrator gave this login decides its screens (and, in the
+      // database rules, its records).
+      const access = profileData.access === 'full' || profileData.access === 'partial' ? profileData.access : 'messages';
       return {
         id: profileData.id || fbUser.uid.slice(0, 8),
         uid: fbUser.uid,
         email,
         name,
-        role: 'Staff',
+        role: access === 'full' ? 'Full' : access === 'partial' ? 'Partial' : 'Staff',
         staff: true,
+        access,
         title: profileData.title || 'Staff',
         initials: makeInitials(name),
         office: profileData.office || M.OFFICES[0],

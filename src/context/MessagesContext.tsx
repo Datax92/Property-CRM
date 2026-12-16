@@ -42,6 +42,8 @@ interface MessagesContextType {
   error: string | null;
   me: { uid: string; name: string } | null;
   isAdmin: boolean;
+  /** This login has the business records (the administrator, or Partial / Full access). */
+  hasRecords: boolean;
   members: Member[];
   memberOf: (uid: string) => Member | undefined;
   nameOf: (uid: string, m?: Message) => string;
@@ -86,6 +88,8 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
   const { toast, goto } = useApp();
   const uid = user?.uid || '';
   const isAdmin = !!user && !user.staff;
+  const hasRecords = isAdmin || (!!user && (user.access === 'partial' || user.access === 'full'));
+  const myAccess = user?.access || 'messages';
   const me = useMemo(() => (user && uid ? { uid, name: user.name } : null), [user, uid]);
 
   const [messages, setMessages] = useState<Message[]>([]);
@@ -148,8 +152,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     if (!isStaff || !uid) return;
     return subscribeOwnProfile(uid, (p) => {
       if (!p || !p.active) signOut('This login has been switched off by the administrator / یہ لاگ اِن ایڈمن نے بند کر دیا ہے');
+      // A new access level takes effect on a fresh sign-in, so the screens match what the database allows.
+      else if (p.access !== myAccess) signOut('Your access has been changed by the administrator — please sign in again / آپ کی رسائی تبدیل کر دی گئی ہے، دوبارہ سائن اِن کریں');
     });
-  }, [isStaff, uid, signOut]);
+  }, [isStaff, uid, signOut, myAccess]);
 
   const memberMap = useMemo(() => new Map(members.map((m) => [m.uid, m])), [members]);
   const memberOf = useCallback((u: string) => memberMap.get(u), [memberMap]);
@@ -277,6 +283,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
       error,
       me,
       isAdmin,
+      hasRecords,
       members,
       memberOf,
       nameOf,
@@ -297,7 +304,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
       mark,
       settle,
     }),
-    [ready, error, me, isAdmin, members, memberOf, nameOf, messages, mine, stateOf, isInbox, counts, forRecord, threadOf, openCompose, closeCompose, openThread, closeThread, openMessage, clearFocus, send, mark, settle]
+    [ready, error, me, isAdmin, hasRecords, members, memberOf, nameOf, messages, mine, stateOf, isInbox, counts, forRecord, threadOf, openCompose, closeCompose, openThread, closeThread, openMessage, clearFocus, send, mark, settle]
   );
   // Opening a window (compose, a record's messages) redraws only what shows windows, not every
   // record row with a message button.

@@ -33,7 +33,7 @@ const isTyping = (t: EventTarget | null) => {
 export function MessagesPage() {
   const { tab, goto, setQuery } = useApp();
   const ctx = useMessages();
-  const { ready, error, me, isAdmin, messages, mine, stateOf, isInbox, counts, threadOf, nameOf, mark, settle, openCompose, focusId, clearFocus, compose, members } = ctx;
+  const { ready, error, me, isAdmin, hasRecords, messages, mine, stateOf, isInbox, counts, threadOf, nameOf, mark, settle, openCompose, focusId, clearFocus, compose, members } = ctx;
   const uid = me?.uid || '';
   const folder: Folder = FOLDERS.includes(tab as Folder) && (tab !== 'all' || isAdmin) ? (tab as Folder) : 'inbox';
   const meta = PAGE_META[`messages/${folder}`] || { t: 'Messages' };
@@ -518,7 +518,7 @@ export function MessagesPage() {
                 markUnread([selected.id]);
                 setSelId(null);
               }}
-              onOpenRecord={isAdmin ? () => openRecord(selected) : undefined}
+              onOpenRecord={hasRecords ? () => openRecord(selected) : undefined}
               onSelect={setSelId}
               settle={settle}
             />
