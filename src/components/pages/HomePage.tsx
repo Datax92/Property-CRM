@@ -10,6 +10,7 @@ import { useAppearance } from '../../context/AppearanceContext';
 import { SHORTCUTS, MAX_SHORTCUTS, findWallpaper, type ShortcutDef } from '../../lib/appearance';
 import * as M from '../../lib/re-data';
 import { HomeSections, loadHomeView, saveHomeView, type HomeView } from '../HomeSections';
+import { useMessagesOptional } from '../../context/MessagesContext';
 
 interface Tile {
   icon: string;
@@ -24,14 +25,15 @@ interface Tile {
 /* The home layout is a list of grid cells, each holding a tile ID or nothing. Dragging a tile
    drops it into the cell under the pointer (swapping with whatever was there), so tiles always
    sit on the grid. The layout is kept in this browser. */
-const LAYOUT_KEY = 'home-layout-v6';
+const LAYOUT_KEY = 'home-layout-v7';
 const MIRROR_TILES = ['mirrorSaleInvoices', 'mirrorPurchaseInvoices', 'mirrorSheets'];
 /** Icons added since a layout was saved, placed in the first free spot of an older layout. */
 const NEW_TILES: Record<string, string[]> = {
-  'home-layout-v5': ['income', 'bank'],
-  'home-layout-v4': [...MIRROR_TILES, 'income', 'bank'],
-  'home-layout-v3': [...MIRROR_TILES, 'income', 'bank'],
-  'home-layout-v2': ['appearance', ...MIRROR_TILES, 'income', 'bank'],
+  'home-layout-v6': ['messages'],
+  'home-layout-v5': ['income', 'bank', 'messages'],
+  'home-layout-v4': [...MIRROR_TILES, 'income', 'bank', 'messages'],
+  'home-layout-v3': [...MIRROR_TILES, 'income', 'bank', 'messages'],
+  'home-layout-v2': ['appearance', ...MIRROR_TILES, 'income', 'bank', 'messages'],
 };
 /** Tiles that were renamed: an older layout keeps the tile where it was put. */
 const RENAMED: Record<string, string> = { mirrorInvoices: 'mirrorSaleInvoices' };
@@ -40,7 +42,7 @@ const DEFAULT_LAYOUT = [
   'tasks', 'proforma', 'saleInvoice', 'purchaseInvoice', 'costSheets', 'projects',
   'tax', 'zakat', 'charity', 'commission', 'inventory', 'assets',
   'gross', 'net', 'receivables', 'agents', 'finance', 'admin',
-  'fiscal', 'appearance', 'account', ...MIRROR_TILES, 'income', 'bank',
+  'fiscal', 'appearance', 'account', ...MIRROR_TILES, 'income', 'bank', 'messages',
 ];
 /** Cells kept free at the end, so there is always room to drop or add a tile. */
 const SPARE = 6;
@@ -91,6 +93,7 @@ function withSpare(cells: (string | null)[]) {
 /** Home: premium shortcuts on top, then one large icon per area of the business. */
 export function HomePage() {
   const { effectiveFilters: f, range: r, numbers, grossBasis, goto, denied, setRangeKey, openModal, openCostSheet } = useApp();
+  const msgs = useMessagesOptional();
   const { look, update, surprise } = useAppearance();
   const tone = findWallpaper(look.wallpaper).tone;
 
@@ -130,6 +133,16 @@ export function HomePage() {
     bank: { icon: 'bank', label: 'Bank & Cash', value: money(cb.total) + ' in all accounts', go: 'bank/accounts', need: 'cashflow' },
     income: { icon: 'income', label: 'Income', value: money(k.otherIncome) + (k.incomeDue > 0 ? ' · ' + money(k.incomeDue) + ' due' : ''), go: 'income/register', need: 'pnl' },
     expenses: { icon: 'expenses', label: 'Expenses', value: money(k.totalExpenses), go: 'costs/expenses', need: 'expenses' },
+    messages: {
+      icon: 'messages',
+      label: 'Messages',
+      value: msgs
+        ? msgs.counts.attention > 0
+          ? `${msgs.counts.unread} unread${msgs.counts.approvals ? ` · ${msgs.counts.approvals} awaiting you` : ''}`
+          : 'Inbox & outbox · all read'
+        : 'Inbox & outbox',
+      go: 'messages/inbox',
+    },
     tasks: { icon: 'tasks', label: 'Tasks', value: count(openTasks, 'task to do', 'tasks to do'), go: 'tasks/list' },
     proforma: { icon: 'proforma', label: 'Proforma Invoices', value: count(invoices('proforma'), 'invoice', 'invoices'), go: 'sales/proformaInvoices' },
     saleInvoice: { icon: 'saleInvoice', label: 'Sale Invoices', value: count(invoices('sale'), 'invoice', 'invoices'), go: 'sales/saleInvoices' },
@@ -408,6 +421,11 @@ export function HomePage() {
               >
                 <span className="tile-ic">
                   <AppIcon name={t.icon} />
+                  {id === 'messages' && msgs && msgs.counts.attention > 0 && (
+                    <span className="tile-badge" key={msgs.counts.attention}>
+                      {msgs.counts.attention > 99 ? '99+' : msgs.counts.attention}
+                    </span>
+                  )}
                 </span>
                 <span className="tile-l">{t.label}</span>
               </button>

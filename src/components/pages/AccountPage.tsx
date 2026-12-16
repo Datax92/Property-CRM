@@ -25,6 +25,8 @@ export function AccountPage() {
         return 'Properties, sales, agents and commissions. Company financials are restricted.';
       case 'Agent':
         return 'Your assigned properties, your customers and your own commission only.';
+      case 'Staff':
+        return 'Messages: send and receive messages and approvals with the team. Business records stay with the administrator.';
       default:
         return '';
     }

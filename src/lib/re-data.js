@@ -771,6 +771,8 @@ export const ROLES = {
   CEO: { label: 'CEO', deny: [] },
   Accountant: { label: 'Accountant', deny: ['salaries'] },
   Manager: { label: 'Manager', deny: ['salaries', 'tax', 'zakat', 'pnl', 'cashflow', 'payables', 'audit'] },
+  // A staff login reaches Messages only (see AppContext); these keep the administrator's own tabs from it.
+  Staff: { label: 'Staff', deny: ['allMessages', 'team'] },
   Agent: { label: 'Agent', deny: ['salaries', 'tax', 'zakat', 'pnl', 'cashflow', 'payables', 'audit', 'expenses', 'bills', 'purchases', 'profit', 'agents', 'receivables', 'transactions'] },
 };
 export const AGENT_SELF = DATA.agents[0] || { id: 'AG-001', name: 'Agent', office: OFFICES[0], rate: 2.0 };

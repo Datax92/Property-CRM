@@ -1339,9 +1339,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const sectionOf = useCallback((id: string) => NAV.find((s) => s.id === id), []);
+  // A staff login has Messages only; every other section is hidden from it (and the database
+  // refuses it the records anyway).
+  const staff = role === 'Staff';
   const visibleTabs = useCallback(
-    (sec: any) => (!sec ? [] : sec.tabs.filter((t: any) => !denied(t.need))),
-    [denied]
+    (sec: any) => (!sec || (staff && sec.id !== 'messages') ? [] : sec.tabs.filter((t: any) => !denied(t.need))),
+    [denied, staff]
   );
   const visibleSections = useCallback(
     () => NAV.filter((s) => visibleTabs(s).length > 0),
@@ -1377,9 +1380,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       let targetPage = p;
       let targetTab: string | null = t || null;
 
-      if (sec && !visibleTabs(sec).length) {
-        targetPage = 'dashboard';
-        targetTab = 'home';
+      if (staff && !sec && targetPage !== 'account' && targetPage !== 'appearance') {
+        targetPage = 'messages';
+        targetTab = 'inbox';
+      } else if (sec && !visibleTabs(sec).length) {
+        targetPage = staff ? 'messages' : 'dashboard';
+        targetTab = staff ? 'inbox' : 'home';
       } else if (sec) {
         const tabs = visibleTabs(sec);
         const curTab = tabs.find((x: any) => x.id === targetTab);
@@ -1396,12 +1402,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setMenu(null);
 
       if (typeof window !== 'undefined') {
-        const hash = sec ? `${targetPage}/${targetTab}` : targetPage;
+        const hash = sectionOf(targetPage) ? `${targetPage}/${targetTab}` : targetPage;
         window.location.hash = hash;
         window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
       }
     },
-    [sectionOf, visibleTabs]
+    [sectionOf, visibleTabs, staff]
   );
 
   const openCostSheet = useCallback((id: string) => {
@@ -1427,7 +1433,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const h = decodeURIComponent(window.location.hash.replace(/^#/, ''));
       if (!h) return;
       const [p, t] = h.split('/');
-      if (p === 'account' || p === 'search' || p === 'appearance') {
+      if (p === 'account' || p === 'appearance' || (p === 'search' && !staff)) {
         setPage(p);
         setTab(null);
         setQuery('');
@@ -1436,15 +1442,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       const sec = sectionOf(p);
-      if (!sec) return;
-      const vis = visibleTabs(sec);
+      if (!sec && !staff) return;
+      const vis = sec ? visibleTabs(sec) : [];
       setQuery('');
       setSortState(null);
       setShowAll(false);
       setMenu(null);
       if (!vis.length) {
-        setPage('dashboard');
-        setTab('home');
+        setPage(staff ? 'messages' : 'dashboard');
+        setTab(staff ? 'inbox' : 'home');
         return;
       }
       setPage(p);
@@ -1455,7 +1461,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     handleHash();
     window.addEventListener('hashchange', handleHash);
     return () => window.removeEventListener('hashchange', handleHash);
-  }, [sectionOf, visibleTabs]);
+  }, [sectionOf, visibleTabs, staff]);
 
   // Syncing the signed-in user must not navigate: a reload or a shared link keeps its page.
   const setUser = useCallback((u: User) => {

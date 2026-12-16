@@ -21,6 +21,13 @@ export function Icon({ name, className = 'ic', size = 16 }: IconProps) {
           <path d="M1 1l4 4 4-4" />
         </svg>
       );
+    case 'mail':
+      return (
+        <svg className={className} viewBox="0 0 16 16" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.6" />
+          <path d="M2.4 4.2L8 8.6l5.6-4.4" />
+        </svg>
+      );
     case 'bell':
       return (
         <svg className={className} viewBox="0 0 16 16" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">

@@ -8,6 +8,7 @@ import { ChartBarGroups } from '../Charts';
 import { PAGE_META } from '../../lib/constants';
 import { Icon } from '../Icons';
 import { ledgersReady, ledgerError } from '../../lib/firestore-service';
+import { ThreadButton } from '../messages/parts';
 import * as M from '../../lib/re-data';
 
 /** "2 w", "1 M": how long ago, the way the client's task list shows it. */
@@ -1433,6 +1434,7 @@ export function TasksPage() {
                               <Icon name="ok" />
                             </button>
                           )}
+                          <ThreadButton coll="tasks" id={t.id} />
                           <button type="button" className="iconbtn" title="Edit" aria-label="Edit task" onClick={() => openEdit('tasks', t.id)}>
                             <Icon name="edit" />
                           </button>

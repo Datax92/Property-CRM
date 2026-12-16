@@ -55,7 +55,7 @@ export function LoginPage() {
     setLoading(true);
     try {
       await resetPassword(trimmedEmail);
-      setInfo('If this is the admin email, a password reset link has been sent / پاس ورڈ ری سیٹ لنک بھیج دیا گیا ہے');
+      setInfo('If this email has a login, a password reset link has been sent / پاس ورڈ ری سیٹ لنک بھیج دیا گیا ہے');
     } catch (err: any) {
       setLocalError(err?.message || 'Could not send the reset email. Please try again.');
     } finally {
@@ -90,10 +90,10 @@ export function LoginPage() {
             <BrandBanner />
           </div>
 
-          {/* Single Admin Role Badge */}
+          {/* Sign-in badge */}
           <div className="property-role-badge">
             <ShieldCheck size={14} className="badge-icon" />
-            <span>ADMIN SIGN-IN</span>
+            <span>TEAM SIGN-IN</span>
           </div>
 
           {/* Title & Bilingual Subtitle */}
@@ -190,7 +190,7 @@ export function LoginPage() {
             Forgot password?
           </button>
           <span className="property-footer-note">
-            Access is limited to the administrator account.
+            Access is limited to the administrator and the logins they have made.
           </span>
         </div>
       </div>

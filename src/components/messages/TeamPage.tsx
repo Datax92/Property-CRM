@@ -1,0 +1,313 @@
+'use client';
+
+import React, { useState } from 'react';
+import { useApp } from '../../context/AppContext';
+import { useMessages } from '../../context/MessagesContext';
+import { PageShell } from '../Shared';
+import { PAGE_META } from '../../lib/constants';
+import { createStaffAccount, sendStaffReset, updateMember, validateStaff, type Member } from '../../lib/messages';
+import { Avatar, listTime, MIcon } from './parts';
+
+/** A password that is easy to read out: no 0/O or 1/l, with a digit and a symbol. */
+function makePassword() {
+  const letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ';
+  const digits = '23456789';
+  const pick = (s: string, n: number) => {
+    const out: string[] = [];
+    const buf = new Uint32Array(n);
+    crypto.getRandomValues(buf);
+    buf.forEach((v) => out.push(s[v % s.length]));
+    return out.join('');
+  };
+  return pick(letters, 6) + pick(digits, 3) + '!' + pick(letters, 2);
+}
+
+export function TeamPage() {
+  const { toast } = useApp();
+  const { members, me, openCompose, ready, error } = useMessages();
+  const meta = PAGE_META['admin/team'] || { t: 'Team & logins' };
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const staff = members.filter((m) => m.staff);
+  const admin = members.filter((m) => !m.staff);
+
+  const run = async (id: string, fn: () => Promise<void>, done: string) => {
+    setBusy(id);
+    try {
+      await fn();
+      toast(done);
+    } catch (err: any) {
+      toast(String(err && err.message ? err.message : err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <PageShell
+      title={meta.t}
+      u={meta.u}
+      p={meta.p}
+      tools={false}
+      acts={
+        <button type="button" className="btn pri" onClick={() => setAdding(true)} disabled={adding}>
+          <MIcon name="people" size={14} /> Add a person
+        </button>
+      }
+    >
+      <div className="note calm mx-note">
+        <div>
+          <b>What a staff login can do.</b> Send and receive messages, approve or reject what is sent to them, and see the
+          name of the record a message is about. They <b>cannot</b> open properties, sales, cost sheets, money or any other
+          business record: the database refuses them, not just the screen.
+        </div>
+      </div>
+      {error && (
+        <div className="note bad mx-note" role="alert">
+          <div>{error}</div>
+        </div>
+      )}
+
+      {adding && <AddPerson members={members} onClose={() => setAdding(false)} />}
+
+      <div className="panel mx-team">
+        <div className="panel-h">
+          <h3>Team</h3>
+          <span className="sub">
+            {staff.filter((m) => m.active).length} active staff login{staff.filter((m) => m.active).length === 1 ? '' : 's'}
+            {staff.some((m) => !m.active) ? ` · ${staff.filter((m) => !m.active).length} switched off` : ''}
+          </span>
+        </div>
+        {!ready ? (
+          <div className="panel-b muted">Loading…</div>
+        ) : (
+          <ul className="mx-team-l">
+            {[...admin, ...staff].map((m, i) => (
+              <li key={m.uid} className={m.active ? '' : 'off'} style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
+                <Avatar uid={m.uid} name={m.name} size={40} />
+                {editing === m.uid ? (
+                  <EditPerson m={m} onClose={() => setEditing(null)} />
+                ) : (
+                  <>
+                    <div className="mx-team-who">
+                      <b>
+                        {m.name}
+                        {m.uid === me?.uid && <span className="tag new">You</span>}
+                      </b>
+                      <span>
+                        {m.title || (m.staff ? 'Staff' : 'Administrator')} · {m.email || 'no email'}
+                      </span>
+                    </div>
+                    <div className="mx-team-st">
+                      <span className={`tag ${!m.staff ? 'new' : m.active ? 'ok' : 'mute'}`}>{!m.staff ? 'Administrator' : m.active ? 'Active' : 'Switched off'}</span>
+                      {m.createdAt && <small>Added {listTime(m.createdAt)}</small>}
+                    </div>
+                    <div className="mx-team-acts">
+                      {m.uid !== me?.uid && m.active && (
+                        <button type="button" className="btn sm" onClick={() => openCompose({ to: [m.uid] })}>
+                          <MIcon name="send" size={13} /> Message
+                        </button>
+                      )}
+                      {m.staff && (
+                        <>
+                          <button type="button" className="btn sm gh" onClick={() => setEditing(m.uid)}>
+                            Edit
+                          </button>
+                          {m.email && (
+                            <button
+                              type="button"
+                              className="btn sm gh"
+                              disabled={busy === m.uid}
+                              title="Email them a link to choose a new password"
+                              onClick={() => run(m.uid, () => sendStaffReset(m.email), `Password reset email sent to ${m.email}`)}
+                            >
+                              Reset password
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className={`btn sm ${m.active ? 'gh mx-danger' : ''}`}
+                            disabled={busy === m.uid}
+                            onClick={() =>
+                              run(m.uid, () => updateMember(m.uid, { active: !m.active }), m.active ? `${m.name} can no longer sign in` : `${m.name} can sign in again`)
+                            }
+                          >
+                            {m.active ? 'Switch off' : 'Switch on'}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+              </li>
+            ))}
+            {ready && staff.length === 0 && (
+              <li className="mx-team-none">
+                <span>No staff logins yet. Use <b>Add a person</b> to give someone on the team their own login.</span>
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
+    </PageShell>
+  );
+}
+
+function AddPerson({ members, onClose }: { members: Member[]; onClose: () => void }) {
+  const { toast } = useApp();
+  const [v, setV] = useState({ name: '', email: '', title: '', password: makePassword() });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [made, setMade] = useState<{ email: string; password: string } | null>(null);
+  const [show, setShow] = useState(true);
+
+  const set = (k: keyof typeof v, val: string) => {
+    setV((x) => ({ ...x, [k]: val }));
+    setErrors((e) => ({ ...e, [k]: '', _form: '' }));
+  };
+
+  const save = async () => {
+    const e = validateStaff(v, members);
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    setSaving(true);
+    try {
+      await createStaffAccount(v);
+      setMade({ email: v.email.trim().toLowerCase(), password: v.password });
+      toast(`${v.name.trim()} can now sign in`);
+    } catch (err: any) {
+      setErrors({ _form: String(err && err.message ? err.message : err) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (made) {
+    const text = `CRM login\nAddress: ${typeof window !== 'undefined' ? window.location.origin : ''}\nEmail: ${made.email}\nPassword: ${made.password}`;
+    return (
+      <div className="panel mx-add done">
+        <div className="panel-b">
+          <div className="mx-add-ok">
+            <span className="mx-add-tick">
+              <MIcon name="check" size={20} />
+            </span>
+            <div>
+              <h3>Login made</h3>
+              <p>Give these details to the person. They can change the password with “Forgot password” on the sign-in screen.</p>
+            </div>
+          </div>
+          <pre className="mx-cred">{text}</pre>
+          <div className="mx-add-f">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => navigator.clipboard?.writeText(text).then(() => toast('Copied'), () => toast('Could not copy — select the text instead'))}
+            >
+              Copy details
+            </button>
+            <button type="button" className="btn pri" onClick={onClose}>
+              Done
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="panel mx-add"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <div className="panel-h">
+        <h3>Add a person</h3>
+        <span className="sub">They get their own login, with Messages only.</span>
+      </div>
+      <div className="panel-b mx-add-g">
+        <div className="fld">
+          <label htmlFor="st-name">Name</label>
+          <input id="st-name" value={v.name} onChange={(e) => set('name', e.target.value)} autoFocus aria-invalid={!!errors.name} placeholder="e.g. Shawal Khan" />
+          {errors.name && <span className="bad">{errors.name}</span>}
+        </div>
+        <div className="fld">
+          <label htmlFor="st-title">Job title</label>
+          <input id="st-title" value={v.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Finance Assistant" />
+        </div>
+        <div className="fld">
+          <label htmlFor="st-email">Email (their sign-in)</label>
+          <input id="st-email" type="email" value={v.email} onChange={(e) => set('email', e.target.value)} aria-invalid={!!errors.email} autoComplete="off" />
+          {errors.email && <span className="bad">{errors.email}</span>}
+        </div>
+        <div className="fld">
+          <label htmlFor="st-pw">First password</label>
+          <div className="mx-pw">
+            <input id="st-pw" type={show ? 'text' : 'password'} value={v.password} onChange={(e) => set('password', e.target.value)} aria-invalid={!!errors.password} autoComplete="new-password" />
+            <button type="button" className="btn sm gh" onClick={() => setShow((s) => !s)}>
+              {show ? 'Hide' : 'Show'}
+            </button>
+            <button type="button" className="btn sm gh" onClick={() => set('password', makePassword())}>
+              New
+            </button>
+          </div>
+          {errors.password ? <span className="bad">{errors.password}</span> : <span className="hint">At least 8 characters.</span>}
+        </div>
+      </div>
+      {errors._form && (
+        <div className="note bad mx-note" role="alert" style={{ margin: '0 16px 12px' }}>
+          <div>{errors._form}</div>
+        </div>
+      )}
+      <div className="mx-add-f panel-b" style={{ paddingTop: 0 }}>
+        <button type="submit" className="btn pri" disabled={saving}>
+          {saving ? <span className="mx-spin" /> : null}
+          {saving ? 'Making the login…' : 'Make login'}
+        </button>
+        <button type="button" className="btn gh" onClick={onClose} disabled={saving}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function EditPerson({ m, onClose }: { m: Member; onClose: () => void }) {
+  const { toast } = useApp();
+  const [name, setName] = useState(m.name);
+  const [title, setTitle] = useState(m.title);
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      await updateMember(m.uid, { name, title });
+      toast('Saved');
+      onClose();
+    } catch (err: any) {
+      toast(String(err && err.message ? err.message : err));
+      setSaving(false);
+    }
+  };
+  return (
+    <form
+      className="mx-team-edit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" autoFocus />
+      <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Job title" placeholder="Job title" />
+      <button type="submit" className="btn sm pri" disabled={saving || !name.trim()}>
+        Save
+      </button>
+      <button type="button" className="btn sm gh" onClick={onClose}>
+        Cancel
+      </button>
+    </form>
+  );
+}

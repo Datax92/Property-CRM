@@ -1,6 +1,11 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { getAuth, Auth } from 'firebase/auth';
-import { getFirestore, Firestore } from 'firebase/firestore';
+import { getAuth, Auth, connectAuthEmulator } from 'firebase/auth';
+import { getFirestore, Firestore, connectFirestoreEmulator } from 'firebase/firestore';
+
+/* For testing on this computer only: NEXT_PUBLIC_USE_EMULATORS=1 points sign-in and the
+   database at the local Firebase emulators (auth :9099, firestore :8080), so nothing touches
+   the live project. Never set it in the hosting environment. */
+const EMULATORS = process.env.NEXT_PUBLIC_USE_EMULATORS === '1';
 
 export interface FirebaseConfig {
   apiKey: string;
@@ -54,6 +59,7 @@ export function getFirebaseAuth(): Auth | null {
   if (!fApp) return null;
   if (!auth) {
     auth = getAuth(fApp);
+    if (EMULATORS) connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   }
   return auth;
 }
@@ -63,6 +69,7 @@ export function getFirebaseFirestore(): Firestore | null {
   if (!fApp) return null;
   if (!db) {
     db = getFirestore(fApp);
+    if (EMULATORS) connectFirestoreEmulator(db, '127.0.0.1', 8080);
   }
   return db;
 }

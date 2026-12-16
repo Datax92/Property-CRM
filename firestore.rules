@@ -1,17 +1,117 @@
 rules_version = '2';
 
-// Single-admin portal: only the one administrator account may read or write anything.
-// The UID below is the admin user (Azmat) as shown in
-// Firebase Console → Authentication → Users. Publish these rules
-// (Firebase Console → Firestore Database → Rules, or `firebase deploy --only firestore:rules`).
+// One administrator with the whole portal, plus staff logins that have Messages only.
+//
+// The administrator is the UID below (Azmat), as shown in Firebase Console → Authentication → Users.
+// Staff logins are made by the administrator in the app (Admin → Team & logins): each has a
+// `users/{uid}` document with staff == true. Switching a login off (active == false) cuts it off
+// at once, here, whatever the app shows.
+//
+// Publish these rules (Firebase Console → Firestore Database → Rules, or
+// `firebase deploy --only firestore:rules`).
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAdmin() {
-      return request.auth != null && request.auth.uid == 'W2GGkk6GPGSsEPSZEgfKa6nVmrH3';
+    function signedIn() {
+      return request.auth != null;
     }
 
+    function isAdmin() {
+      return signedIn() && request.auth.uid == 'W2GGkk6GPGSsEPSZEgfKa6nVmrH3';
+    }
+
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isStaff() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && profile().get('staff', false) == true
+        && profile().get('active', true) == true;
+    }
+
+    // ── The administrator: everything (the business records, the team, every message). ──
     match /{document=**} {
       allow read, write: if isAdmin();
+    }
+
+    // ── The team list: staff see who they can message; only the administrator changes it. ──
+    match /users/{uid} {
+      // Everyone can read their own profile, so a switched-off login can be told so.
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow read: if isStaff();
+    }
+
+    // ── Messages ──
+    match /messages/{id} {
+      function people() {
+        return request.resource.data.participants;
+      }
+
+      // Staff read only conversations they are part of.
+      allow read: if isStaff() && request.auth.uid in resource.data.participants;
+
+      // A message is sent in the sender's own name, to at most 49 others, with the server's time.
+      allow create: if isStaff()
+        && request.resource.data.id == id
+        && request.resource.data.fromUid == request.auth.uid
+        && people() is list
+        && people().size() >= 2
+        && people().size() <= 50
+        && request.auth.uid in people()
+        && request.resource.data.toUids is list
+        && request.resource.data.toUids.size() >= 1
+        && people().hasAll(request.resource.data.toUids)
+        && request.resource.data.ccUids is list
+        && people().hasAll(request.resource.data.ccUids)
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() <= 200
+        && request.resource.data.body is string
+        && request.resource.data.body.size() <= 20000
+        && request.resource.data.kind in ['info', 'approval', 'action']
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.state is map
+        && request.resource.data.state.keys().hasOnly([request.auth.uid])
+        // Nobody sends to themself (or could then approve their own request), and everyone who can
+        // read the message is shown on it: participants are exactly the sender, To and Cc.
+        && !request.resource.data.toUids.hasAny([request.auth.uid])
+        && people().toSet() == [request.auth.uid].toSet()
+             .union(request.resource.data.toUids.toSet())
+             .union(request.resource.data.ccUids.toSet())
+        // A request starts unsettled, and the sender's name is their own.
+        && request.resource.data.status == (request.resource.data.kind == 'approval' ? 'Pending approval'
+             : request.resource.data.kind == 'action' ? 'Open' : '')
+        && request.resource.data.statusBy == null
+        && request.resource.data.statusByName == null
+        && request.resource.data.statusAt == null
+        && request.resource.data.fromName == profile().name;
+
+      // After sending, a person changes only their own marks (read, pending, flag, archived).
+      // Someone an approval or action was sent to may also settle it, in their own name.
+      allow update: if isStaff()
+        && request.auth.uid in resource.data.participants
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['state', 'status', 'statusBy', 'statusByName', 'statusAt', 'statusNote'])
+        && request.resource.data.state.diff(resource.data.state).affectedKeys().hasOnly([request.auth.uid])
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys()
+             .hasAny(['status', 'statusBy', 'statusByName', 'statusAt', 'statusNote'])
+          || (
+            request.auth.uid in resource.data.toUids
+            && resource.data.kind in ['approval', 'action']
+            && request.resource.data.statusBy == request.auth.uid
+            && request.resource.data.statusByName == profile().name
+            && request.resource.data.statusAt == request.time
+            && request.resource.data.statusNote is string
+            && request.resource.data.statusNote.size() <= 1000
+            && (
+              (resource.data.kind == 'approval' && request.resource.data.status in ['Approved', 'Rejected', 'Pending approval'])
+              || (resource.data.kind == 'action' && request.resource.data.status in ['Done', 'Open'])
+            )
+          )
+        );
+
+      // Messages are a record of what was said: nobody but the administrator deletes them.
     }
   }
 }

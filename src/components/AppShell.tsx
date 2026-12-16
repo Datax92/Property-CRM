@@ -10,13 +10,16 @@ import { Menus } from './Menus';
 import { Modals } from './Modals';
 import { AttachmentsModal } from './Attachments';
 import { TooltipToast } from './TooltipToast';
+import { ComposeModal } from './messages/Compose';
+import { RecordThreadDrawer } from './messages/RecordThread';
 import { syncFirestoreData, onFirestoreSaveError, onFirestoreReadError, ledgersLoaded } from '../lib/firestore-service';
 import { BrandMark } from './Brand';
 import * as M from '../lib/re-data';
 
 export function AppShell() {
   const { user: authUser, loading } = useAuth();
-  const { setUser, refreshData, toast, page, tab } = useApp();
+  const { setUser, refreshData, toast, page, tab, goto, user: appUser } = useApp();
+  const staff = !!authUser?.staff;
   const mainRef = useRef<HTMLElement | null>(null);
   const [dbError, setDbError] = useState<string | null>(null);
 
@@ -33,9 +36,15 @@ export function AppShell() {
     return () => onFirestoreReadError(null);
   }, []);
 
-  // Bind live Firestore real-time listeners
+  // A staff login opens on Messages and stays there (plus its own account and appearance).
   useEffect(() => {
-    if (!authUser) return;
+    if (staff && page !== 'messages' && page !== 'account' && page !== 'appearance') goto('messages/inbox');
+  }, [staff, page, goto]);
+
+  // Bind live Firestore real-time listeners. A staff login never loads the business records:
+  // the database would refuse them, and the portal would read as "not connected".
+  useEffect(() => {
+    if (!authUser || authUser.staff) return;
     const unsubscribe = syncFirestoreData(() => {
       // Saved cost sheets take in whatever their records changed, and every invoice and deal gets
       // its mirror; once everything is up to date this does nothing.
@@ -82,9 +91,21 @@ export function AppShell() {
     );
   }
 
-  // Not logged in -> show the admin sign-in screen
+  // Not logged in -> show the sign-in screen
   if (!authUser) {
     return <LoginPage />;
+  }
+
+  // Until the signed-in person reaches the screens, nothing is drawn: a staff login must not
+  // glimpse the administrator's screens for a moment.
+  if (appUser.uid !== authUser.uid) {
+    return (
+      <div className="login-wrap" role="status">
+        <div style={{ textAlign: 'center' }}>
+          <div className="spin" />
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -105,6 +126,8 @@ export function AppShell() {
         <Menus />
         <Modals />
         <AttachmentsModal />
+        <RecordThreadDrawer />
+        <ComposeModal />
       </div>
 
       <TooltipToast />

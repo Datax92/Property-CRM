@@ -6,6 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import { Icon } from './Icons';
 import { NAV } from '../lib/constants';
 import * as M from '../lib/re-data';
+import { useMessagesOptional } from '../context/MessagesContext';
+import { MIcon } from './messages/parts';
 
 export function Menus() {
   const {
@@ -28,6 +30,7 @@ export function Menus() {
     visibleTabs,
   } = useApp();
   const { signOut } = useAuth();
+  const msgs = useMessagesOptional();
 
   if (!menu) return null;
 
@@ -102,6 +105,23 @@ export function Menus() {
   } else if (id === 'new') {
     inner = (
       <>
+        {msgs && (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                closeMenu();
+                msgs.openCompose({});
+              }}
+            >
+              <span className="ic">
+                <MIcon name="send" size={15} />
+              </span>{' '}
+              Message to the team
+            </button>
+            <div className="sep" />
+          </>
+        )}
         <h5>Add a record</h5>
         <button
           type="button"

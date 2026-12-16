@@ -13,10 +13,11 @@ import { getFirebaseAuth, getFirebaseFirestore, getActiveFirebaseConfig } from '
 import type { User } from '../lib/types';
 import * as M from '../lib/re-data';
 
-/* Single-admin sign-in.
-   There is no registration in the app: the one admin account is created by hand in
-   Firebase Console → Authentication → Users. Setting NEXT_PUBLIC_ADMIN_EMAIL locks the
-   portal to that address, so any other account in the project is signed straight out. */
+/* Sign-in: one administrator, plus staff logins the administrator makes (Admin → Team & logins).
+   The administrator has the whole portal. A staff login has Messages only — the Firestore rules
+   keep every business record away from it, whatever the screen shows.
+   Setting NEXT_PUBLIC_ADMIN_EMAIL names the administrator's address; any other account must
+   then be an active staff login, or it is signed straight out. */
 const ADMIN_EMAIL = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || '').trim().toLowerCase();
 
 interface AuthContextType {
@@ -25,7 +26,7 @@ interface AuthContextType {
   loading: boolean;
   isConfigured: boolean;
   signInWithEmail: (e: string, p: string) => Promise<void>;
-  signOut: () => Promise<void>;
+  signOut: (reason?: string) => Promise<void>;
   resetPassword: (e: string) => Promise<void>;
   error: string | null;
   clearError: () => void;
@@ -34,6 +35,13 @@ interface AuthContextType {
 export const AuthContext = createContext<AuthContextType | null>(null);
 
 const NOT_ADMIN = 'This account is not authorised for this portal / یہ اکاؤنٹ اس پورٹل کے لیے مجاز نہیں ہے';
+const NO_CHECK = 'Your login could not be checked — please check the internet connection and sign in again / لاگ اِن کی تصدیق نہیں ہو سکی، انٹرنیٹ چیک کر کے دوبارہ کوشش کریں';
+const SWITCHED_OFF = 'This login has been switched off by the administrator / یہ لاگ اِن ایڈمن نے بند کر دیا ہے';
+
+/** Thrown when a signed-in account may not use the portal. */
+class NotAllowed extends Error {}
+
+const SIGNOUT_NOTE = 'crm-signout-note';
 
 /** Firebase error codes → a message the admin can act on (English / Urdu). */
 function authMessage(err: any): string {
@@ -76,21 +84,58 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadUserProfile = useCallback(async (fbUser: FirebaseUser): Promise<User> => {
     const db = getFirebaseFirestore();
-    let profileData: Partial<User> = {};
+    let profileData: any = {};
+    let readOk = false;
+    let readCode = '';
 
     if (db) {
       try {
         const uDoc = await getDoc(doc(db, 'users', fbUser.uid));
+        readOk = true;
         if (uDoc.exists()) {
-          profileData = uDoc.data() as Partial<User>;
+          profileData = uDoc.data();
         }
-      } catch (err) {
+      } catch (err: any) {
+        readCode = err && err.code ? String(err.code) : 'unknown';
         console.warn('Could not read user profile from Firestore:', err);
       }
     }
 
+    const email = (fbUser.email || '').toLowerCase();
+    const isAdminEmail = !!ADMIN_EMAIL && email === ADMIN_EMAIL;
+    // Whether this is a staff login cannot be told without the profile. A refusal is not that
+    // case (every login may read its own profile, so a refusal means the rules are not published
+    // and is left to the database banner); a profile that could not be fetched at all is.
+    if (!isAdminEmail && db && !readOk && readCode !== 'permission-denied') {
+      throw new NotAllowed(NO_CHECK);
+    }
+    const isStaff = !isAdminEmail && profileData.staff === true;
+
+    if (isStaff) {
+      if (profileData.active === false) throw new NotAllowed(SWITCHED_OFF);
+      const name = profileData.name || fbUser.displayName || email || 'Staff';
+      return {
+        id: profileData.id || fbUser.uid.slice(0, 8),
+        uid: fbUser.uid,
+        email,
+        name,
+        role: 'Staff',
+        staff: true,
+        title: profileData.title || 'Staff',
+        initials: makeInitials(name),
+        office: profileData.office || M.OFFICES[0],
+      };
+    }
+
+    // With the administrator's address set, nobody else gets in unless they are staff.
+    if (ADMIN_EMAIL && !isAdminEmail) throw new NotAllowed(NOT_ADMIN);
+    // Without it, an account the database knows nothing about is not taken for the administrator
+    // once a profile could be read: the administrator's own profile always exists after the first
+    // sign-in. (A refused read is left to the database banner, as before.)
+    if (!ADMIN_EMAIL && readOk && profileData.role === 'Staff') throw new NotAllowed(NOT_ADMIN);
+
     // The profile document only supplies a display name, title and office. The role is not
-    // read from it: the one account that can sign in is the administrator.
+    // read from it: the account that is not staff is the administrator.
     const name = profileData.name || fbUser.displayName || 'Admin';
     const userObj: User = {
       id: profileData.id || fbUser.uid.slice(0, 8),
@@ -102,19 +147,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     // First sign-in of a console-created account: store the profile so it can be edited there.
-    if (db && !profileData.name) {
+    // The uid and email are filled in on older profiles too, so the team can message the admin.
+    // Not waited for: a write is only answered once the server has it, and signing in must not hang on it.
+    if (db && readOk && (!profileData.name || !profileData.uid || !profileData.email)) {
       try {
-        await setDoc(
+        void setDoc(
           doc(db, 'users', fbUser.uid),
-          { ...userObj, uid: fbUser.uid, email: fbUser.email, createdAt: Timestamp.now() },
+          {
+            ...(profileData.name ? {} : { ...userObj, createdAt: Timestamp.now() }),
+            uid: fbUser.uid,
+            email: fbUser.email,
+            initials: userObj.initials,
+          },
           { merge: true }
-        );
+        ).catch((e) => console.warn('Failed to auto-create user profile in Firestore:', e));
       } catch (e) {
         console.warn('Failed to auto-create user profile in Firestore:', e);
       }
     }
 
-    return userObj;
+    return { ...userObj, uid: fbUser.uid, email };
   }, []);
 
   // Listen to Auth State
@@ -126,18 +178,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser && ADMIN_EMAIL && (fbUser.email || '').toLowerCase() !== ADMIN_EMAIL) {
-        setError(NOT_ADMIN);
-        await fbSignOut(auth);
-        return;
-      }
       if (fbUser) {
         setLoading(true);
-        setFirebaseUser(fbUser);
         try {
-          setUser(await loadUserProfile(fbUser));
+          const profile = await loadUserProfile(fbUser);
+          setFirebaseUser(fbUser);
+          setUser(profile);
         } catch (err: any) {
-          console.error('Failed to load profile:', err);
+          if (err instanceof NotAllowed) {
+            setError(err.message);
+            setFirebaseUser(null);
+            setUser(null);
+            await fbSignOut(auth).catch(() => undefined);
+          } else {
+            console.error('Failed to load profile:', err);
+          }
         }
       } else {
         setFirebaseUser(null);
@@ -157,12 +212,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setError(msg);
       throw new Error(msg);
     }
-    if (ADMIN_EMAIL && email.trim().toLowerCase() !== ADMIN_EMAIL) {
-      // Same wording as a wrong password, so the form does not reveal which address is the admin's.
-      const msg = authMessage({ code: 'auth/invalid-credential' });
-      setError(msg);
-      throw new Error(msg);
-    }
     try {
       await signInWithEmailAndPassword(auth, email.trim(), pass);
     } catch (err: any) {
@@ -172,7 +221,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const signOut = useCallback(async () => {
+  // Signing out reloads the page, so nothing the last person loaded (the business records, their
+  // messages) stays in memory for whoever signs in next on this computer.
+  const signOut = useCallback(async (reason?: string) => {
     setError(null);
     const auth = getFirebaseAuth();
     if (auth) {
@@ -180,6 +231,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     setFirebaseUser(null);
     setUser(null);
+    if (typeof window !== 'undefined') {
+      try {
+        if (reason) window.sessionStorage.setItem(SIGNOUT_NOTE, reason);
+      } catch {
+        /* storage blocked: the note is simply not shown */
+      }
+      window.location.replace(window.location.pathname);
+    }
+  }, []);
+
+  // The reason for the last sign-out (e.g. the login was switched off), shown once on the sign-in screen.
+  useEffect(() => {
+    try {
+      const note = window.sessionStorage.getItem(SIGNOUT_NOTE);
+      if (note) {
+        window.sessionStorage.removeItem(SIGNOUT_NOTE);
+        setError(note);
+      }
+    } catch {
+      /* storage blocked */
+    }
   }, []);
 
   const resetPassword = useCallback(async (email: string) => {

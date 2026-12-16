@@ -20,6 +20,8 @@ import { AppearancePage } from './pages/AppearancePage';
 import { IncomePage } from './pages/IncomePage';
 import { BankPage } from './pages/BankPage';
 import { CategoriesPage } from './pages/CategoriesPage';
+import { MessagesPage } from './messages/MessagesPage';
+import { TeamPage } from './messages/TeamPage';
 
 export function MainRouter() {
   const { page, tab, role, denied } = useApp();
@@ -47,6 +49,8 @@ export function MainRouter() {
   }
 
   switch (page) {
+    case 'messages':
+      return <MessagesPage />;
     case 'dashboard':
       return <DashboardPage />;
     case 'tasks':
@@ -71,7 +75,7 @@ export function MainRouter() {
     case 'costs':
       return tab === 'categories' ? <CategoriesPage kind="expense" /> : <CostsPage />;
     case 'admin':
-      return <AdminPage />;
+      return tab === 'team' ? <TeamPage /> : <AdminPage />;
     case 'account':
       return <AccountPage />;
     case 'search':

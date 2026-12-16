@@ -1,11 +1,16 @@
 export interface User {
   id: string;
   name: string;
-  role: 'CEO' | 'Accountant' | 'Manager' | 'Agent';
+  role: 'CEO' | 'Accountant' | 'Manager' | 'Agent' | 'Staff';
   title: string;
   initials: string;
   office: string;
   agentId?: string;
+  /** Firebase sign-in ID. Messages are addressed by it. */
+  uid?: string;
+  email?: string;
+  /** A staff login: sees only Messages, never the business records. */
+  staff?: boolean;
 }
 
 export interface NavTab {

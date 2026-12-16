@@ -286,6 +286,16 @@ const ART: Record<string, React.ReactNode> = {
       <rect x="5" y="36" width="38" height="5" rx="1.5" fill={C.amber} />
     </>
   ),
+  messages: (
+    <>
+      <rect x="5" y="11" width="30" height="22" rx="3" fill={C.blue} />
+      <path d="M6 13l14 10 14-10" fill="none" stroke="var(--ic-paper)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M26 24h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-2v4l-5-4h-7a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3z" fill={C.amber} />
+      <circle cx="29" cy="31" r="1.4" fill={C.deep} />
+      <circle cx="33" cy="31" r="1.4" fill={C.deep} />
+      <circle cx="37" cy="31" r="1.4" fill={C.deep} />
+    </>
+  ),
   account: (
     <>
       <path d="M24 5l16.5 9.5v19L24 43 7.5 33.500v-19z" fill={C.purple} />
@@ -295,6 +305,9 @@ const ART: Record<string, React.ReactNode> = {
     </>
   ),
 };
+
+// The Messages section is named "mail" in the menus; it shows the same art.
+ART.mail = ART.messages;
 
 export function AppIcon({ name, size = 44 }: { name: string; size?: number }) {
   return (

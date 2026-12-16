@@ -6,6 +6,7 @@ import { Icon } from './Icons';
 import * as M from '../lib/re-data';
 import type { TableColumn } from '../lib/types';
 import { AttachButton } from './Attachments';
+import { ThreadButton } from './messages/parts';
 import { BrandMark } from './Brand';
 import { DateField } from './DateField';
 import { PrintingContext } from './PrintNow';
@@ -571,7 +572,12 @@ export function DataTable<T extends { id?: string }>({
                     )}
                     {attach && (
                       <td data-noexport="1" data-noprint="1">
-                        {r.id ? <AttachButton coll={attach} id={r.id} /> : null}
+                        {r.id ? (
+                          <span className="rowfiles">
+                            <AttachButton coll={attach} id={r.id} />
+                            <ThreadButton coll={attach} id={r.id} />
+                          </span>
+                        ) : null}
                       </td>
                     )}
                   </tr>
