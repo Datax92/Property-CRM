@@ -724,13 +724,15 @@ export function DashboardPage() {
 
         // What the business has money in and still holds, and what each bank and cash account holds.
         const inv = M.investments(f);
+        // Unrealised profit: unsold plots and assets at what they are worth today over what they cost.
+        const unrealised = inv.reduce((a: number, x: any) => a + x.gain, 0);
         const page1 = pick.figures || pick.cards || pick.charts || pick.table;
         // The key figures on the printed dashboard, in the order of the month's cards; the last four
         // are not among those cards.
         const figures: [string, number, string][] = [
-          ['Net worth', M.netWorthAt(r.end, f), 'inventory + assets + bank & cash'],
+          ['Net worth', M.netWorthAt(r.end, f), 'inventory + assets + unrealised profit + bank & cash'],
           ['Net profit', bv.net, k.totalRevenue > 0 ? `${bv.netMargin.toFixed(1)}% net margin (÷ revenue)` : ''],
-          ['Gross profit', bv.gross, ''],
+          ['Unrealised profit', unrealised, 'worth today over cost'],
           ['Revenue', k.totalRevenue, `${M.fmtNum(k.counts.soldInRange)} plots sold`],
           ...(k.personal > 0 ? [['After personal spending', bv.net - k.personal, `${M.fmt(k.personal, 'full')} personal`] as [string, number, string]] : []),
           ['Cash in hand', cb.cash, 'in cash'],
@@ -804,7 +806,7 @@ export function DashboardPage() {
                         Revenue <b>{M.fmt(k.totalRevenue, numbers)}</b>
                       </span>
                       <span>
-                        Gross profit <b>{M.fmt(bv.gross, numbers)}</b>
+                        Unrealised profit <b>{M.fmt(unrealised, numbers)}</b>
                       </span>
                       {dealPct != null && (
                         <span title="Net margin on the cost sheets of the plots sold in this period, as a share of their sale price — before company expenses">
@@ -820,7 +822,7 @@ export function DashboardPage() {
                   </button>
                   <div className="dfigs">
                     <Figure icon="sales" k="Selling revenue" v={k.salesRevenue} f={k.otherIncome > 0 ? `+ ${M.fmt(k.otherIncome, numbers)} other income` : `${M.fmtNum(k.counts.soldInRange)} sold`} go="sales/register" numbers={numbers} />
-                    <Figure icon="gross" k="Gross profit" v={bv.gross} tone={bv.gross >= 0 ? 'pos' : 'neg'} f={isFinite(bv.grossMargin) ? `${bv.grossMargin.toFixed(1)}% margin` : undefined} go="finance/pnl" numbers={numbers} />
+                    <Figure icon="gross" k={unrealised >= 0 ? 'Unrealised profit' : 'Unrealised loss'} v={unrealised} tone={unrealised >= 0 ? 'pos' : 'neg'} f="unsold plots & assets, worth today over cost" go="finance/investments" numbers={numbers} />
                     <Figure icon="cash" k="Cash in hand" v={cb.cash} f={`${M.fmtNum(cb.accounts.filter((a: any) => a.kind === 'Cash').length)} cash account(s)`} go="bank/accounts" numbers={numbers} />
                     <Figure icon="bank" k="Cash in bank" v={cb.bank} f={`${M.fmtNum(cb.accounts.filter((a: any) => a.kind === 'Bank').length)} bank account(s)`} go="bank/accounts" numbers={numbers} />
                     <Figure icon="receivables" k="Receivables" v={k.receivable + k.incomeDue} f="owed to us" go="sales/receivables" numbers={numbers} />

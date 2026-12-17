@@ -578,13 +578,18 @@ export function holdingsAt(asOf, f) {
     const later = rec.sources.filter((x) => x.date && x.date > asOf && SALE_SIDE_LINES.indexOf(x.key) < 0).reduce((a, x) => a + x.amount, 0);
     return rec.purchasePrice - later;
   };
-  const property = DATA.properties
-    .filter((p) => (!f || propMatch(p, f)) && p.purchaseDate <= asOf && !sold(p))
-    .reduce((a, p) => a + costBy(p), 0);
+  const heldPlots = DATA.properties.filter((p) => (!f || propMatch(p, f)) && p.purchaseDate <= asOf && !sold(p));
+  const property = heldPlots.reduce((a, p) => a + costBy(p), 0);
+  // Unrealised profit: what the plots and assets held that day are worth today over what they cost
+  // (the same gain as on Investment tracking and More details).
+  // Only those still held today count, as worth is the value last entered (there is no history of values).
+  const soldNow = (p) => p.status === 'Sold' || DATA.sales.some((s) => s.propertyId === p.id);
+  let unrealised = heldPlots.filter((p) => !soldNow(p)).reduce((a, p) => a + (plotWorth(p) - landedCost(p.id)), 0);
   const byType = {};
   DATA.expenses.filter((e) => e.group === 'Assets' && (!e.soldAt || e.soldAt > asOf) && e.date <= asOf && (!f || overheadMatch(e, f))).forEach((e) => {
     const t = investmentType(e);
     byType[t] = (byType[t] || 0) + assetCost(e, asOf);
+    if (!e.soldAt) unrealised += assetWorth(e) - assetCost(e);
   });
   const live = livePayments().filter((p) => !f || overheadMatch(p, f));
   const held = live.filter((p) => p.date <= asOf || isOpeningEntry(p));
@@ -611,9 +616,10 @@ export function holdingsAt(asOf, f) {
     // §236C typed on a sale with no tax entry of its own: a cost of the deal that no payment shows.
     + DATA.sales.filter((s) => on(s.date)).reduce((a, s) => a + saleTaxCounted(s), 0);
   const assets = Object.keys(byType).reduce((a, k) => a + byType[k], 0);
-  // Net worth as the owner counts it: plots in stock, assets, and bank and cash.
-  const total = property + assets + cash;
-  return { property, byType, assets, cash, cashInHand, bank: cash - cashInHand, receivable, total, payable, net: total };
+  // Net worth as the owner counts it: plots in stock and assets at what they are worth today
+  // (their cost plus the unrealised profit on them), and bank and cash.
+  const total = property + assets + unrealised + cash;
+  return { property, byType, assets, unrealised, cash, cashInHand, bank: cash - cashInHand, receivable, total, payable, net: total };
 }
 
 /** The net worth at the end of a day, never later than today. */
@@ -1496,6 +1502,18 @@ export function generateInvoiceFromSale(saleId) {
 /** The purchase invoice of a property bought, if it has one: the company keeps it for its records. */
 export const purchaseInvoiceOf = (propertyId) =>
   DATA.invoices.find((i) => i.type === 'purchase' && !i.mirrorOf && i.propertyId === propertyId) || null;
+
+/** The seller's and buyer's CNIC on a cost sheet: as typed on the sheet, else from the property's
+    purchase invoice (seller) and sale invoice (buyer). */
+export function sheetCnics(cs) {
+  const id = cs && cs.propertyId;
+  const inv = (type) => (id ? DATA.invoices.find((i) => i.type === type && !i.mirrorOf && i.propertyId === id) : null);
+  const pi = inv('purchase'), si = inv('sale');
+  return {
+    seller: (cs && cs.sellerCnic) || (pi && pi.sellerCnic) || '',
+    buyer: (cs && cs.buyerCnic) || (si && (si.buyerCnic || si.receivedFromCnic)) || '',
+  };
+}
 
 /** Purchase invoice for a property bought: the company is the buyer and pays the seller. */
 export function generateInvoiceFromPurchase(propertyId) {
@@ -2927,7 +2945,7 @@ export function mirrorSheets() {
 }
 
 /** The fields of a cost sheet a mirror follows. Its number and attachments are its own. */
-export const SHEET_MIRROR_KEYS = SHEET_AMOUNT_KEYS.concat(['propertyId'], SHEET_DETAIL_KEYS);
+export const SHEET_MIRROR_KEYS = SHEET_AMOUNT_KEYS.concat(['propertyId'], SHEET_DETAIL_KEYS, ['sellerCnic', 'buyerCnic']);
 
 /** The real sheet of a deal: saved under its own number, else the one saved for that property,
     else read from the property's records. */

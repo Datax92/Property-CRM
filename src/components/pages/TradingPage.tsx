@@ -144,6 +144,7 @@ const SHEET_FIELD_LABEL: Record<string, string> = {
   ...Object.fromEntries(LINES.filter((l) => l.k).map((l) => [l.k as string, l.label])),
   propertyId: 'Linked property', name: 'Property name', project: 'Project', city: 'City', type: 'Property type',
   size: 'Size', status: 'Deal status', office: 'Office', seller: 'Seller', buyer: 'Buyer',
+  sellerCnic: 'Seller CNIC', buyerCnic: 'Buyer CNIC',
   purchaseDate: 'Purchase date', saleDate: 'Sale date',
 };
 
@@ -153,6 +154,15 @@ const atRate = (form: any): string[] => {
   return LINES.filter((l) => l.rate && l.k && (+form[l.k] || 0) > 0 && Math.round(+form[l.k]) === rateOf(cs, l)[1]).map((l) => l.k as string);
 };
 const pctText = (n: number) => `${(n || 0).toFixed(1)}%`;
+
+/** A CNIC typed as 13 digits is shown as 00000-0000000-0; anything else (an NTN) is kept as typed. */
+const cnicMask = (raw: string) => {
+  const d = raw.replace(/\D/g, '');
+  if (/^[\d-]*$/.test(raw) && d.length <= 13) {
+    return d.length > 12 ? `${d.slice(0, 5)}-${d.slice(5, 12)}-${d.slice(12)}` : d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+  }
+  return raw;
+};
 
 /** The deal a register row or a link points at, as the calculator should open it. */
 const openKey = (cs: CostSheet) => (cs.fromRecords ? cs.propertyId : cs.id);
@@ -533,6 +543,7 @@ function dealPaperwork(propertyId?: string | null) {
 export function PrintableCostSheetDoc({ sheet }: { sheet: CostSheet }) {
   const full = (n: number) => M.fmt(n || 0, 'full');
   const date = (d: any) => (d ? M.fmtDate(d instanceof Date ? d : M.parseDate(d)) : '—');
+  const cnic = M.sheetCnics(sheet);
   const pw = dealPaperwork(sheet.propertyId);
   const line = (label: string, value: string) => (
     <p>
@@ -564,8 +575,11 @@ export function PrintableCostSheetDoc({ sheet }: { sheet: CostSheet }) {
         <div><span>Type · size</span><b>{[sheet.type, sheet.size].filter(Boolean).join(' · ') || '—'}</b></div>
         <div><span>Status</span><b>{sheet.status || '—'}</b></div>
         <div><span>Purchased from</span><b>{sheet.seller || '—'}</b></div>
+        <div><span>Seller CNIC</span><b className="mono">{cnic.seller || '—'}</b></div>
         <div><span>Purchase date</span><b>{date(sheet.purchaseDate)}</b></div>
+        <div aria-hidden="true" />
         <div><span>Sold to</span><b>{sheet.buyer || '—'}</b></div>
+        <div><span>Buyer CNIC</span><b className="mono">{cnic.buyer || '—'}</b></div>
         <div><span>Sale date</span><b>{date(sheet.saleDate)}</b></div>
       </div>
 
@@ -1130,6 +1144,30 @@ function CostSheetView({ activeCostSheetId }: { activeCostSheetId: string | null
                   <div className={fldCls('saleDate')}>
                     <label htmlFor="cs-sdate">Sale date</label>
                     <DateField id="cs-sdate" value={dateValue(form.saleDate)} onChange={(v) => updateField('saleDate', v || null)} />
+                  </div>
+                  <div className={fldCls('sellerCnic')}>
+                    <label htmlFor="cs-scnic">Seller CNIC</label>
+                    <input
+                      id="cs-scnic"
+                      className="mono"
+                      inputMode="numeric"
+                      maxLength={20}
+                      value={form.sellerCnic ?? ''}
+                      placeholder={M.sheetCnics({ propertyId: form.propertyId }).seller || '00000-0000000-0'}
+                      onChange={(e) => updateField('sellerCnic', cnicMask(e.target.value))}
+                    />
+                  </div>
+                  <div className={fldCls('buyerCnic')}>
+                    <label htmlFor="cs-bcnic">Buyer CNIC</label>
+                    <input
+                      id="cs-bcnic"
+                      className="mono"
+                      inputMode="numeric"
+                      maxLength={20}
+                      value={form.buyerCnic ?? ''}
+                      placeholder={M.sheetCnics({ propertyId: form.propertyId }).buyer || '00000-0000000-0'}
+                      onChange={(e) => updateField('buyerCnic', cnicMask(e.target.value))}
+                    />
                   </div>
                   <div className="fld">
                     <label>Attachments</label>

@@ -140,6 +140,7 @@ export function MonthlyReport({
     { id: 'h-holds', label: 'NET WORTH', kind: 'h' },
     { id: 'property', label: 'Inventory (plots at landed cost)', get: (m) => m.holdings.property, total: null },
     ...rep.types.map((t: string) => ({ id: 'type:' + t, label: t + ' (at cost)', get: (m: any) => m.holdings.byType[t] || 0, total: null })),
+    { id: 'unrealised', label: 'Unrealised profit (worth today over cost)', get: (m) => m.holdings.unrealised, total: null },
     { id: 'cashInHand', label: 'Cash in hand', get: (m) => m.holdings.cashInHand, total: null },
     { id: 'bank', label: 'Cash in bank', get: (m) => m.holdings.bank, total: null },
     { id: 'netWorth', label: 'Net worth', kind: 't', get: (m) => m.holdings.net, total: null },
@@ -221,10 +222,10 @@ export function MonthlyReport({
           <div className="kpis mr-kpis">
             {compare('Net worth', cur.holdings.net, prev && prev.holdings.net, {
               // What it is made of, so it can be seen that cash in hand and the banks are both in it.
-              note: `Inventory ${money(cur.holdings.property)} + Assets ${money(cur.holdings.assets)} + Cash in hand ${money(cur.holdings.cashInHand)} + Bank ${money(cur.holdings.bank)}`,
+              note: `Inventory ${money(cur.holdings.property)} + Assets ${money(cur.holdings.assets)} + Unrealised profit ${money(cur.holdings.unrealised)} + Cash in hand ${money(cur.holdings.cashInHand)} + Bank ${money(cur.holdings.bank)}`,
             })}
             {compare('Net profit', cur.net, prev && prev.net)}
-            {compare('Gross profit', cur.gross, prev && prev.gross)}
+            {compare('Unrealised profit', cur.holdings.unrealised, prev && prev.holdings.unrealised)}
             {cur.personal > 0 || (prev && prev.personal > 0)
               ? compare('After personal spending', cur.afterPersonal, prev && prev.afterPersonal)
               : null}
@@ -342,7 +343,7 @@ export function MonthlyReport({
           <p className="muted mr-note">
             Profit follows the P&amp;L: each plot counts whole in the month it is sold, as on its cost sheet. Net worth is
             what the business has at each month end — inventory (unsold plots at landed cost), assets at what was paid for
-            them, cash in hand and cash in the bank (an opening balance from the start, whatever day it was entered). What buyers still owe
+            them, the unrealised profit on both (what they are worth today over what they cost), cash in hand and cash in the bank (an opening balance from the start, whatever day it was entered). What buyers still owe
             and what the business still owes are shown below it, not counted in it. Growth is the net worth gained on the
             month before, leaving out money the owner put in.
           </p>
