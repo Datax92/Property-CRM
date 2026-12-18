@@ -160,7 +160,8 @@ function buildData() {
   const projectPlans = [];
   const income = [];
   const categories = [];
-  return { categories, projects, agents, employees, properties, sales, commissions, expenses, salaries, bills, taxes, zakat, zakatSummary, payments, audit, costSheets, invoices, tasks, taskProjects, projectPlans, income };
+  const loans = [];
+  return { loans, categories, projects, agents, employees, properties, sales, commissions, expenses, salaries, bills, taxes, zakat, zakatSummary, payments, audit, costSheets, invoices, tasks, taskProjects, projectPlans, income };
 }
 
 
@@ -2396,6 +2397,7 @@ export function normalizeLedger(name, rows) {
   if (name === 'bills' || name === 'taxes') rows.forEach((x) => { x.status = dueState(x.amount, x.paid, x.dueDate); });
   if (name === 'income') rows.forEach((x) => { x.outstanding = Math.max(0, (x.amount || 0) - (x.received || 0)); x.status = incomeStatus(x); });
   if (name === 'commissions') rows.forEach((c) => { if (c.outstanding > 0 && isDate(c.date) && c.date < addDays(TODAY, -30)) c.status = 'Overdue'; });
+  if (name === 'loans') rows.forEach((x) => { x.outstanding = Math.max(0, (x.amount || 0) - (x.repaid || 0)); x.status = loanStatus(x); });
   if (name === 'projects') syncProjects(rows);
   if (name === 'categories') syncCategories(rows);
   if (name === 'payments') rows.sort((a, b) => b.date - a.date);
@@ -3366,7 +3368,7 @@ function logDelete(id, entity, amount, note) {
 }
 
 /** The ledgers whose records can be deleted from their register. */
-export const DELETABLE = ['properties', 'sales', 'expenses', 'taxes', 'zakat', 'bills', 'salaries', 'commissions', 'invoices', 'agents', 'costSheets', 'income', 'projectPlans'];
+export const DELETABLE = ['properties', 'sales', 'expenses', 'taxes', 'zakat', 'bills', 'salaries', 'commissions', 'invoices', 'agents', 'costSheets', 'income', 'projectPlans', 'loans'];
 
 export function deleteRecord(coll, id) {
   const rec = (DATA[coll] || []).find((x) => x.id === id);
@@ -3419,7 +3421,7 @@ export function deleteRecord(coll, id) {
   if (coll === 'invoices' || coll === 'costSheets') DATA[coll].filter((x) => x.mirrorOf === id).map((x) => x.id).forEach((mid) => removeFrom(coll, mid));
   removeFrom(coll, id);
   if (coll === 'zakat') refreshZakatSummary();
-  const entity = { projectPlans: 'Project plan', income: 'Income', expenses: rec.group === 'Assets' ? 'Asset' : 'Expense', taxes: 'Tax', zakat: 'Zakat', bills: 'Bill', salaries: 'Salary', commissions: 'Agent Commission', invoices: 'Invoice', agents: 'Agent', costSheets: 'Trading Cost Sheet' }[coll] || coll;
+  const entity = { loans: 'Loan', projectPlans: 'Project plan', income: 'Income', expenses: rec.group === 'Assets' ? 'Asset' : 'Expense', taxes: 'Tax', zakat: 'Zakat', bills: 'Bill', salaries: 'Salary', commissions: 'Agent Commission', invoices: 'Invoice', agents: 'Agent', costSheets: 'Trading Cost Sheet' }[coll] || coll;
   const amount = rec.amount != null ? rec.amount : rec.net != null ? rec.net : rec.totalAmount != null ? rec.totalAmount : rec.netMargin != null ? rec.netMargin : null;
   logDelete(id, entity, amount, entity + ' ' + id + ' deleted' + (settle ? '; its payments voided' : ''));
   return rec;
@@ -3603,4 +3605,90 @@ export function looseTaskStats(who = '') {
   const completed = ts.filter((t) => taskStatus(t) === 'Completed').length;
   const overdue = ts.filter((t) => taskStatus(t) === 'Overdue').length;
   return { total: ts.length, completed, overdue, open: ts.length - completed - overdue, pct: ts.length ? (completed / ts.length) * 100 : 0 };
+}
+
+
+/* ============================ loans (manual) ============================
+   Money the company borrowed (a loan payable) or lent (a loan receivable), entered by hand,
+   with what has been paid back so far. A loan is a record of what is owed either way: it does
+   not post to Bank & Cash, so entering one never changes an account balance. */
+export const LOAN_SIDES = [
+  ['payable', 'Payable — we borrowed'],
+  ['receivable', 'Receivable — we lent'],
+];
+export const loanSideLabel = (side) => (side === 'receivable' ? 'Receivable' : 'Payable');
+
+export function loanStatus(x) {
+  const out = Math.max(0, (x.amount || 0) - (x.repaid || 0));
+  if (out <= 0) return x.side === 'receivable' ? 'Received back' : 'Repaid';
+  if (x.dueDate instanceof Date && x.dueDate < TODAY) return 'Overdue';
+  return (x.repaid || 0) > 0 ? 'Partly repaid' : 'Active';
+}
+
+function loanBody(v) {
+  const amount = Math.round(+v.amount || 0);
+  if (amount <= 0) throw new Error('Enter the loan amount.');
+  const party = String(v.party || '').trim();
+  if (!party) throw new Error(v.side === 'receivable' ? 'Enter who the money was lent to.' : 'Enter who lent the money.');
+  return {
+    side: v.side === 'receivable' ? 'receivable' : 'payable',
+    party, contact: String(v.contact || '').trim(), cnic: String(v.cnic || '').trim(),
+    date: parseDate(v.date), dueDate: v.dueDate ? parseDate(v.dueDate) : null,
+    amount, rate: v.rate === '' || v.rate == null ? 0 : Math.max(0, +v.rate || 0),
+    office: v.office || OFFICES[0], purpose: String(v.purpose || '').trim(), note: String(v.note || '').trim(),
+    attachments: v.attachments || [],
+  };
+}
+
+export function addLoan(v) {
+  const body = loanBody(v);
+  const repaid = Math.min(Math.max(0, Math.round(+v.repaid || 0)), body.amount);
+  const x = { id: nextId(DATA.loans, 'LN-', 4), ...body, repaid, repayments: repaid ? [{ date: body.date, amount: repaid, note: 'Paid back before this entry' }] : [], createdBy: ACTOR, createdAt: new Date(), manual: true };
+  x.outstanding = x.amount - x.repaid;
+  x.status = loanStatus(x);
+  DATA.loans.push(x);
+  saveRecordToFirestore('loans', x.id, x);
+  return x;
+}
+
+export function updateLoan(id, v) {
+  const x = mustFind(DATA.loans, id, 'Loan');
+  const body = loanBody(v);
+  if ((x.repaid || 0) > body.amount) throw new Error('More than this has already been paid back (' + fmt(x.repaid) + ').');
+  const prev = x.amount;
+  Object.assign(x, body, { attachments: body.attachments.length ? body.attachments : x.attachments || [] });
+  x.outstanding = Math.max(0, x.amount - (x.repaid || 0));
+  x.status = loanStatus(x);
+  saveRecordToFirestore('loans', x.id, x);
+  logEdit(x.id, 'Loan', prev, x.amount);
+  return x;
+}
+
+/** Money paid back on a loan: by us on a loan payable, to us on a loan receivable. */
+export function addLoanRepayment(v) {
+  const x = mustFind(DATA.loans, v.loanId, 'Loan');
+  const left = Math.max(0, x.amount - (x.repaid || 0));
+  const amount = Math.round(+v.amount || 0);
+  if (amount <= 0) throw new Error('Enter the amount paid back.');
+  if (amount > left) throw new Error('Only ' + fmt(left) + ' is still owed on ' + x.id + '.');
+  x.repayments = [...(x.repayments || []), { date: parseDate(v.date), amount, note: String(v.note || '').trim(), by: ACTOR }];
+  x.repaid = (x.repaid || 0) + amount;
+  x.outstanding = Math.max(0, x.amount - x.repaid);
+  x.status = loanStatus(x);
+  saveRecordToFirestore('loans', x.id, x);
+  logEdit(x.id, 'Loan repayment', x.repaid - amount, x.repaid);
+  return x;
+}
+
+/** What is still owed on loans: to the company (receivable) and by the company (payable). */
+export function loanTotals(rows) {
+  const list = rows || DATA.loans || [];
+  const t = { payable: 0, receivable: 0, payableCount: 0, receivableCount: 0, overdue: 0 };
+  list.forEach((x) => {
+    const out = Math.max(0, (x.amount || 0) - (x.repaid || 0));
+    if (x.side === 'receivable') { t.receivable += out; if (out > 0) t.receivableCount++; }
+    else { t.payable += out; if (out > 0) t.payableCount++; }
+    if (x.status === 'Overdue') t.overdue++;
+  });
+  return t;
 }

@@ -12,6 +12,7 @@ import { doc, getDoc, setDoc, Timestamp } from 'firebase/firestore';
 import { getFirebaseAuth, getFirebaseFirestore, getActiveFirebaseConfig } from '../lib/firebase';
 import type { User } from '../lib/types';
 import * as M from '../lib/re-data';
+import { cleanModules } from '../lib/messages';
 
 /* Sign-in: one administrator, plus staff logins the administrator makes (Admin → Team & logins).
    The administrator has the whole portal. A staff login has Messages only — the Firestore rules
@@ -125,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: access === 'full' ? 'Full' : access === 'partial' ? 'Partial' : 'Staff',
         staff: true,
         access,
+        modules: access === 'partial' ? cleanModules(profileData.modules) : undefined,
         title: profileData.title || 'Staff',
         initials: makeInitials(name),
         office: profileData.office || M.OFFICES[0],

@@ -13,6 +13,8 @@ export interface User {
   staff?: boolean;
   /** What a staff login may use: Messages only, the operations screens, or everything. */
   access?: 'messages' | 'partial' | 'full';
+  /** For a Partial login: the menu sections (modules) it may open. */
+  modules?: string[];
 }
 
 export interface NavTab {

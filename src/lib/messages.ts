@@ -34,6 +34,7 @@ import {
 } from 'firebase/auth';
 import { getFirebaseFirestore, getFirebaseAuth, getActiveFirebaseConfig } from './firebase';
 import type { Attachment } from './uploads';
+import { sectionOfColl } from './record-links';
 
 /* ------------------------------ types ------------------------------ */
 
@@ -74,6 +75,8 @@ export interface Message {
   recordLabel: string;
   recordKey: string | null;
   module: string;
+  /** The part of the portal the message is about (a menu section, e.g. "sales"), if any. */
+  section: string;
   attachments: Attachment[];
   createdAt: Date;
   state: Record<string, MsgState>;
@@ -94,8 +97,8 @@ export const ACCESS_LEVELS: { id: Access; label: string; short: string; sees: st
     id: 'partial',
     label: 'Partial access',
     short: 'Partial',
-    sees: 'Messages, tasks, properties, cost sheets, sales and invoices, agents and commissions.',
-    not: 'No company money: dashboard figures, P&L, cash and bank, expenses, salaries, tax, zakat, payables or admin.',
+    sees: 'Messages, plus only the modules you tick below (e.g. tasks, properties, sales).',
+    not: 'Nothing from the modules left unticked. Cannot add or change logins.',
   },
   {
     id: 'full',
@@ -106,6 +109,59 @@ export const ACCESS_LEVELS: { id: Access; label: string; short: string; sees: st
   },
 ];
 export const accessOf = (id?: string | null) => ACCESS_LEVELS.find((a) => a.id === id) || ACCESS_LEVELS[0];
+
+/** The modules (menu sections) a Partial login can be given, one by one. Messages always come with it. */
+export const PARTIAL_MODULES: { id: string; label: string; hint: string; money?: boolean }[] = [
+  { id: 'tasks', label: 'Tasks', hint: 'Tasks, projects and project plans' },
+  { id: 'properties', label: 'Properties', hint: 'Inventory, purchases, performance' },
+  { id: 'trading', label: 'Cost Sheets', hint: 'Cost sheets and trading analytics' },
+  { id: 'sales', label: 'Sales', hint: 'Sales register, invoices, receivables' },
+  { id: 'agents', label: 'Agents', hint: 'Agent directory and commissions' },
+  { id: 'dashboard', label: 'Dashboard figures', hint: 'Dashboard and more details', money: true },
+  { id: 'finance', label: 'Finance', hint: 'P&L, cash flow, payables, loans, assets', money: true },
+  { id: 'income', label: 'Income', hint: 'Income register and categories', money: true },
+  { id: 'bank', label: 'Bank & Cash', hint: 'Accounts, statements, transfers', money: true },
+  { id: 'costs', label: 'Costs', hint: 'Expenses, salaries, bills, tax, zakat', money: true },
+  { id: 'admin', label: 'Transactions & audit', hint: 'Transaction ledger and audit trail', money: true },
+];
+/** What a Partial login had before modules could be picked: the day-to-day work, no money. */
+export const DEFAULT_PARTIAL_MODULES = ['tasks', 'properties', 'trading', 'sales', 'agents'];
+export const cleanModules = (v: any): string[] =>
+  Array.isArray(v) ? PARTIAL_MODULES.map((x) => x.id).filter((id) => v.includes(id)) : DEFAULT_PARTIAL_MODULES.slice();
+
+/** A photo for a person, made small enough to keep on their profile (a square JPEG, about 10–30 KB). */
+export async function photoFromFile(file: File, size = 192): Promise<string> {
+  if (!/^image\//.test(file.type)) throw new Error('Choose a picture (JPG, PNG…).');
+  if (file.size > 15 * 1024 * 1024) throw new Error('That picture is too large (over 15 MB).');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('That picture could not be read.'));
+      i.src = url;
+    });
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const g = c.getContext('2d');
+    if (!g) throw new Error('This browser cannot resize pictures.');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, size, size);
+    // The middle square of the picture: faces are usually there.
+    g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+    let q = 0.86;
+    let out = c.toDataURL('image/jpeg', q);
+    while (out.length > 90000 && q > 0.4) {
+      q -= 0.12;
+      out = c.toDataURL('image/jpeg', q);
+    }
+    return out;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export interface Member {
   uid: string;
@@ -118,6 +174,10 @@ export interface Member {
   active: boolean;
   /** For a staff login: what it may use. */
   access: Access;
+  /** For a Partial login: the modules it may open. */
+  modules: string[];
+  /** A small picture of the person (a data: URL), or '' for their initials. */
+  photo: string;
   createdAt: Date | null;
 }
 
@@ -205,6 +265,7 @@ function readMessage(id: string, raw: any): Message {
     recordLabel: String(raw.recordLabel || ''),
     recordKey: raw.recordKey || null,
     module: String(raw.module || ''),
+    section: String(raw.section || ''),
     attachments: Array.isArray(raw.attachments)
       ? raw.attachments.map((a: any) => ({ ...a, at: toDate(a.at) || new Date() }))
       : [],
@@ -225,6 +286,8 @@ function readMember(id: string, raw: any): Member {
     staff: raw.staff === true,
     active: raw.active !== false,
     access: raw.access === 'partial' || raw.access === 'full' ? raw.access : 'messages',
+    modules: cleanModules(raw.modules),
+    photo: typeof raw.photo === 'string' && raw.photo.startsWith('data:image/') ? raw.photo : '',
     createdAt: toDate(raw.createdAt),
   };
 }
@@ -320,6 +383,8 @@ export interface SendInput {
   body: string;
   kind: MsgKind;
   record?: { coll: string; id: string; label: string; module: string } | null;
+  /** A message about a whole module rather than one record: its menu section and name. */
+  about?: { section: string; module: string } | null;
   attachments?: Attachment[];
   /** The message being answered: the reply joins its thread. */
   replyTo?: Message | null;
@@ -352,6 +417,7 @@ export async function sendMessage(v: SendInput, me: { uid: string; name: string 
   const rec = v.record || (parent && parent.recordKey
     ? { coll: parent.recordColl as string, id: parent.recordId as string, label: parent.recordLabel, module: parent.module }
     : null);
+  const about = !rec ? v.about || (parent && parent.section ? { section: parent.section, module: parent.module } : null) : null;
   const subject = v.subject.trim() || (parent ? (/^re:/i.test(parent.subject) ? parent.subject : 'Re: ' + parent.subject) : '');
   const data = {
     id: ref.id,
@@ -375,7 +441,8 @@ export async function sendMessage(v: SendInput, me: { uid: string; name: string 
     recordId: rec ? rec.id : null,
     recordLabel: rec ? rec.label : '',
     recordKey: rec ? `${rec.coll}:${rec.id}` : null,
-    module: rec ? rec.module : '',
+    module: rec ? rec.module : about ? about.module : '',
+    section: rec ? sectionOfColl(rec.coll) : about ? about.section : '',
     attachments: (v.attachments || []).map((a) => ({ ...a, at: a.at instanceof Date ? Timestamp.fromDate(a.at) : Timestamp.now() })),
     createdAt: serverTimestamp(),
     // The sender has read their own message. Everyone else starts unread (no entry).
@@ -439,6 +506,8 @@ export interface StaffInput {
   password: string;
   title: string;
   access: Access;
+  modules: string[];
+  photo: string;
 }
 
 export function validateStaff(v: StaffInput, members: Member[]): Record<string, string> {
@@ -447,6 +516,7 @@ export function validateStaff(v: StaffInput, members: Member[]): Record<string, 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) e.email = 'Write a valid email address.';
   else if (members.some((m) => m.email.toLowerCase() === v.email.trim().toLowerCase())) e.email = 'Someone on the team already uses this email.';
   if (v.password.length < 8) e.password = 'Use at least 8 characters.';
+  if (v.access === 'partial' && !v.modules.length) e.modules = 'Tick at least one module, or choose Messages only.';
   return e;
 }
 
@@ -487,6 +557,8 @@ export async function createStaffAccount(v: StaffInput): Promise<string> {
         staff: true,
         active: true,
         access: v.access,
+        modules: v.access === 'partial' ? cleanModules(v.modules) : [],
+        photo: v.photo || '',
         createdAt: serverTimestamp(),
       });
     } catch (err) {
@@ -502,8 +574,9 @@ export async function createStaffAccount(v: StaffInput): Promise<string> {
   }
 }
 
-export async function updateMember(uid: string, patch: Partial<Pick<Member, 'name' | 'title' | 'active' | 'access'>>): Promise<void> {
+export async function updateMember(uid: string, patch: Partial<Pick<Member, 'name' | 'title' | 'active' | 'access' | 'modules' | 'photo'>>): Promise<void> {
   const fields: Record<string, any> = { ...patch };
+  if (patch.modules !== undefined) fields.modules = cleanModules(patch.modules);
   if (patch.name !== undefined) {
     fields.name = patch.name.trim();
     fields.initials = initialsOf(patch.name);
@@ -513,6 +586,15 @@ export async function updateMember(uid: string, patch: Partial<Pick<Member, 'nam
     await updateDoc(doc(db(), 'users', uid), fields);
   } catch (err) {
     throw friendly(err, 'Not saved');
+  }
+}
+
+/** Anyone may change their own photo (and only that) on their profile. */
+export async function setOwnPhoto(uid: string, photo: string): Promise<void> {
+  try {
+    await setDoc(doc(db(), 'users', uid), { photo }, { merge: true });
+  } catch (err) {
+    throw friendly(err, 'Photo not saved');
   }
 }
 

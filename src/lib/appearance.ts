@@ -147,6 +147,7 @@ export const SHORTCUTS: ShortcutDef[] = [
   { id: 'salary', label: 'Salary', sub: 'Pay an employee', icon: 'agents', modal: 'salary', need: 'salaries' },
   { id: 'bill', label: 'Bill', sub: 'Utility or rent bill', icon: 'finance', modal: 'bill', need: 'bills' },
   { id: 'agent', label: 'Agent', sub: 'Add a property agent', icon: 'commission', modal: 'agent' },
+  { id: 'loan', label: 'Loan', sub: 'Borrowed or lent', icon: 'finance', modal: 'loan', need: 'payables' },
 ];
 export const MAX_SHORTCUTS = 6;
 

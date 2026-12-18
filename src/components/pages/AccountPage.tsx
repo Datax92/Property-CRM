@@ -1,16 +1,23 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { PageShell } from '../Shared';
 import { Icon } from '../Icons';
 import { NAV, PAGE_META } from '../../lib/constants';
 import * as M from '../../lib/re-data';
+import { useMessagesOptional } from '../../context/MessagesContext';
+import { setOwnPhoto } from '../../lib/messages';
+import { PhotoField } from '../messages/TeamPage';
 
 export function AccountPage() {
-  const { user, role, visibleTabs } = useApp();
+  const { user, role, visibleTabs, toast } = useApp();
   const { firebaseUser, signOut } = useAuth();
+  const msgs = useMessagesOptional();
+  const uid = firebaseUser?.uid || '';
+  const photo = (uid && msgs?.memberOf(uid)?.photo) || '';
+  const [photoErr, setPhotoErr] = useState('');
   const meta = PAGE_META['account'] || { t: 'My account', u: 'میرا اکاؤنٹ' };
 
   const allowed = NAV.flatMap((s) => visibleTabs(s).map((t: any) => `${s.label} · ${t.label}`));
@@ -28,7 +35,7 @@ export function AccountPage() {
       case 'Staff':
         return 'Messages only: send and receive messages and approvals with the team. Business records stay with the administrator.';
       case 'Partial':
-        return 'Partial access: messages, tasks, properties, cost sheets, sales and invoices, and agents. Company money screens are not included.';
+        return 'Partial access: messages plus the modules the administrator has ticked for you (listed on the right).';
       case 'Full':
         return 'Full access: every register, report and figure. Only the administrator manages logins.';
       default:
@@ -44,6 +51,27 @@ export function AccountPage() {
             <h3>Profile</h3>
           </div>
           <div className="panel-b">
+            {uid && msgs && (
+              <div className="mx-add-photo" style={{ marginBottom: 14 }}>
+                <PhotoField
+                  value={photo}
+                  name={user.name}
+                  size={72}
+                  onError={setPhotoErr}
+                  onChange={(v) =>
+                    setOwnPhoto(uid, v).then(
+                      () => toast(v ? 'Your picture is saved — the team sees it on your messages' : 'Picture removed'),
+                      (e) => setPhotoErr(String(e && e.message ? e.message : e))
+                    )
+                  }
+                />
+                <div>
+                  <b>Your picture</b>
+                  <span className="hint">Shown next to your name on every message. Click it to change.</span>
+                  {photoErr && <span className="bad">{photoErr}</span>}
+                </div>
+              </div>
+            )}
             <div className="formgrid">
               <div className="fld">
                 <span>Full name</span>

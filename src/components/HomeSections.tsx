@@ -113,7 +113,7 @@ export function HomeSections({
   tiles: Record<string, HomeTile>;
   view: HomeView;
   editing: boolean;
-  denied: (need?: string) => boolean;
+  denied: (need?: string, go?: string) => boolean;
   openTile: (t: HomeTile) => void;
   runShortcut: (s: ShortcutDef) => void;
   /** Bumped by the page's "Reset" button: the headings go back to the standard ones. */
@@ -145,7 +145,7 @@ export function HomeSections({
     const sc = shortcutOf(item);
     if (sc) return !denied(sc.need);
     const t = tiles[item];
-    return !!t && !denied(t.need);
+    return !!t && !denied(t.need, t.go);
   };
 
   const moveSection = (i: number, by: number) => {

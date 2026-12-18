@@ -351,6 +351,10 @@ export function FinancePage() {
     );
   }
 
+  if (tab === 'loans') {
+    return <LoansTab meta={meta} />;
+  }
+
   if (tab === 'investments') {
     // Every holding, however long ago it was bought: unsold plots and assets.
     const rows = M.investments(f);
@@ -775,4 +779,124 @@ function AssetMoveDialog({ asset, onClose }: { asset: any; onClose: () => void }
       <div className="modal-f"><button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="btn pri" disabled={busy || !account || n <= 0 || tooMuch}>{busy ? 'Saving…' : kind === 'withdraw' ? 'Record withdrawal' : 'Record deposit'}</button></div>
     </form>
   </dialog>;
+}
+
+/* ------------------------------ Loans payable / receivable ------------------------------ */
+
+function LoansTab({ meta }: { meta: { t: string; u?: string; p?: string } }) {
+  const { openModal, numbers, effectiveFilters: f, query } = useApp();
+  const [side, setSide] = useState<'all' | 'payable' | 'receivable'>('all');
+  const [open, setOpen] = useState<'open' | 'all'>('open');
+  const all: any[] = ((M.DATA as any).loans || []).filter((x: any) => f.office === 'all' || x.office === f.office);
+  const t = M.loanTotals(all);
+  const needle = String(query || '').trim().toLowerCase();
+  const rows = all
+    .filter((x: any) => (side === 'all' || x.side === side) && (open === 'all' || x.outstanding > 0))
+    .filter((x: any) => !needle || [x.id, x.party, x.purpose, x.note, x.contact, x.cnic].some((v) => String(v || '').toLowerCase().includes(needle)))
+    .slice()
+    .sort((a: any, b: any) => (b.date?.getTime?.() || 0) - (a.date?.getTime?.() || 0));
+  const tone = (s: string) => (s === 'Overdue' ? 'bad' : s === 'Repaid' || s === 'Received back' ? 'ok' : s === 'Partly repaid' ? 'warn' : 'new');
+
+  const cols = [
+    { key: 'id', label: 'ID' },
+    {
+      key: 'side',
+      label: 'Payable / receivable',
+      render: (x: any) => <span className={`tag ${x.side === 'receivable' ? 'ok' : 'warn'}`}>{x.side === 'receivable' ? 'Receivable — lent' : 'Payable — borrowed'}</span>,
+    },
+    { key: 'party', label: 'Lender / borrower', render: (x: any) => (<span>{x.party}{x.contact ? <small className="muted" style={{ display: 'block' }}>{x.contact}</small> : null}</span>) },
+    { key: 'date', label: 'Date', cls: 'mono', render: (x: any) => M.fmtDate(x.date) },
+    { key: 'dueDate', label: 'Due', cls: 'mono', render: (x: any) => (x.dueDate ? M.fmtDate(x.dueDate) : '—') },
+    { key: 'amount', label: 'Amount', a: 'r' as const, sum: true, cls: 'mono', render: (x: any) => M.fmt(x.amount, numbers) },
+    { key: 'repaid', label: 'Paid back', a: 'r' as const, sum: true, cls: 'mono', render: (x: any) => M.fmt(x.repaid || 0, numbers) },
+    { key: 'outstanding', label: 'Still owed', a: 'r' as const, sum: true, cls: 'mono', render: (x: any) => M.fmt(x.outstanding, numbers) },
+    { key: 'rate', label: 'Markup %', a: 'r' as const, cls: 'mono', render: (x: any) => (x.rate ? x.rate + '%' : '—') },
+    { key: 'purpose', label: 'Purpose', render: (x: any) => x.purpose || '—' },
+    { key: 'status', label: 'Status', render: (x: any) => <span className={`tag ${tone(x.status)}`}>{x.status}</span> },
+    {
+      key: 'pay',
+      label: '',
+      render: (x: any) =>
+        x.outstanding > 0 ? (
+          <button type="button" className="btn sm" onClick={() => openModal('loanPay', { loanId: x.id })} title={x.side === 'receivable' ? 'Record money received back' : 'Record money paid back'}>
+            {x.side === 'receivable' ? 'Receive' : 'Repay'}
+          </button>
+        ) : null,
+    },
+  ];
+
+  return (
+    <PageShell
+      title={meta.t}
+      u={meta.u}
+      p={meta.p}
+      toolProps={{ period: false }}
+      acts={
+        <>
+          <button type="button" className="btn" onClick={() => openModal('loanPay')} disabled={!all.some((x: any) => x.outstanding > 0)}>
+            Record repayment
+          </button>
+          <button type="button" className="btn pri" onClick={() => openModal('loan')}>
+            <Icon name="plus" /> Add loan
+          </button>
+        </>
+      }
+    >
+      <div className="kpis">
+        <div className="kpi">
+          <span className="k">Loans payable — we owe</span>
+          <span className="v">{M.fmt(t.payable, numbers)}</span>
+          <span className="f">{M.fmtNum(t.payableCount)} open loan{t.payableCount === 1 ? '' : 's'}</span>
+        </div>
+        <div className="kpi">
+          <span className="k">Loans receivable — owed to us</span>
+          <span className="v">{M.fmt(t.receivable, numbers)}</span>
+          <span className="f">{M.fmtNum(t.receivableCount)} open loan{t.receivableCount === 1 ? '' : 's'}</span>
+        </div>
+        <div className="kpi">
+          <span className="k">Net position</span>
+          <span className="v">{M.fmt(t.receivable - t.payable, numbers)}</span>
+          <span className="f">{t.receivable >= t.payable ? 'more owed to us than we owe' : 'we owe more than is owed to us'}</span>
+        </div>
+        <div className="kpi">
+          <span className="k">Overdue</span>
+          <span className="v">{M.fmtNum(t.overdue)}</span>
+          <span className="f">past their due date</span>
+        </div>
+      </div>
+
+      <div className="seg" role="group" aria-label="Which loans" style={{ margin: '0 8px 12px 0' }}>
+        {(
+          [
+            ['all', 'All loans'],
+            ['payable', 'Payable'],
+            ['receivable', 'Receivable'],
+          ] as const
+        ).map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={side === k} onClick={() => setSide(k)}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <div className="seg" role="group" aria-label="Open or all" style={{ marginBottom: 12 }}>
+        <button type="button" aria-pressed={open === 'open'} onClick={() => setOpen('open')}>
+          Still owed
+        </button>
+        <button type="button" aria-pressed={open === 'all'} onClick={() => setOpen('all')}>
+          Including settled
+        </button>
+      </div>
+
+      {all.length === 0 ? (
+        <div className="note calm">
+          <div>
+            <b>No loans yet.</b> Use <b>Add loan</b> for money the company borrowed (payable) or lent (receivable). Loans are kept here by hand and do
+            not change Bank &amp; Cash balances.
+          </div>
+        </div>
+      ) : (
+        <DataTable cols={cols} rows={rows} totals={true} attach="loans" />
+      )}
+    </PageShell>
+  );
 }

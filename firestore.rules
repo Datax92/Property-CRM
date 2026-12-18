@@ -2,7 +2,8 @@ rules_version = '2';
 
 // One administrator with the whole portal, plus staff logins at one of three levels:
 //   messages — Messages only, no business records;
-//   partial  — the business records except salaries (the app also hides the money screens);
+//   partial  — the business records except salaries (salaries only with the Costs module ticked);
+//              the app shows only the modules the administrator ticked for the login;
 //   full     — every business record.
 // Only the administrator adds logins or changes a level; no login can change its own.
 //
@@ -47,9 +48,10 @@ service cloud.firestore {
     match /{coll}/{rest=**} {
       allow read, write: if coll in ['projects', 'agents', 'properties', 'sales', 'costSheets', 'invoices',
           'expenses', 'payments', 'commissions', 'taxes', 'salaries', 'bills', 'zakat', 'audit', 'tasks',
-          'taskProjects', 'projectPlans', 'income', 'categories']
+          'taskProjects', 'projectPlans', 'income', 'categories', 'loans']
         && isStaff()
-        && (access() == 'full' || (access() == 'partial' && coll != 'salaries'));
+        && (access() == 'full'
+            || (access() == 'partial' && (coll != 'salaries' || 'costs' in profile().get('modules', []))));
     }
 
     // ── The team list: staff see who they can message; only the administrator changes it. ──
@@ -57,6 +59,11 @@ service cloud.firestore {
       // Everyone can read their own profile, so a switched-off login can be told so.
       allow get: if signedIn() && request.auth.uid == uid;
       allow read: if isStaff();
+      // Anyone may change their own photo, and nothing else on their profile.
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo'])
+        && request.resource.data.photo is string
+        && request.resource.data.photo.size() <= 150000;
     }
 
     // ── Messages ──

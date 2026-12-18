@@ -1,11 +1,23 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useMessages } from '../../context/MessagesContext';
 import { PageShell } from '../Shared';
 import { PAGE_META } from '../../lib/constants';
-import { ACCESS_LEVELS, accessOf, createStaffAccount, sendStaffReset, updateMember, validateStaff, type Access, type Member } from '../../lib/messages';
+import {
+  ACCESS_LEVELS,
+  accessOf,
+  createStaffAccount,
+  DEFAULT_PARTIAL_MODULES,
+  PARTIAL_MODULES,
+  photoFromFile,
+  sendStaffReset,
+  updateMember,
+  validateStaff,
+  type Access,
+  type Member,
+} from '../../lib/messages';
 import { Avatar, listTime, MIcon } from './parts';
 
 /** A password that is easy to read out: no 0/O or 1/l, with a digit and a symbol. */
@@ -29,6 +41,7 @@ export function TeamPage() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [modsFor, setModsFor] = useState<string | null>(null);
 
   const staff = members.filter((m) => m.staff);
   const admin = members.filter((m) => !m.staff);
@@ -38,8 +51,10 @@ export function TeamPage() {
     try {
       await fn();
       toast(done);
+      return true;
     } catch (err: any) {
       toast(String(err && err.message ? err.message : err));
+      return false;
     } finally {
       setBusy(null);
     }
@@ -59,9 +74,9 @@ export function TeamPage() {
     >
       <div className="note calm mx-note">
         <div>
-          <b>Three levels of access.</b> <b>Messages only</b> — messages and approvals, no business records. <b>Partial</b> — the
-          day-to-day work (tasks, properties, cost sheets, sales and invoices, agents) without the company’s money. <b>Full</b> —
-          everything you see. Only you add people or change their level.
+          <b>Three levels of access.</b> <b>Messages only</b> — messages and approvals, no business records. <b>Partial</b> — only the
+          modules you tick for that person (e.g. Tasks and Sales). <b>Full</b> — everything you see. Only you add people, change their
+          level or their modules. Click a picture to change it.
         </div>
       </div>
       {error && (
@@ -86,9 +101,11 @@ export function TeamPage() {
           <ul className="mx-team-l">
             {[...admin, ...staff].map((m, i) => (
               <li key={m.uid} className={m.active ? '' : 'off'} style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
-                <Avatar uid={m.uid} name={m.name} size={40} />
+                <PhotoButton m={m} busy={busy === m.uid} onPick={(photo, done) => run(m.uid, () => updateMember(m.uid, { photo }), done)} />
                 {editing === m.uid ? (
                   <EditPerson m={m} onClose={() => setEditing(null)} />
+                ) : modsFor === m.uid ? (
+                  <EditModules m={m} onClose={() => setModsFor(null)} />
                 ) : (
                   <>
                     <div className="mx-team-who">
@@ -99,6 +116,11 @@ export function TeamPage() {
                       <span>
                         {m.title || (m.staff ? 'Staff' : 'Administrator')} · {m.email || 'no email'}
                       </span>
+                      {m.staff && m.access === 'partial' && (
+                        <span className="mx-team-mods">
+                          Modules: {m.modules.length ? m.modules.map((id) => PARTIAL_MODULES.find((x) => x.id === id)?.label || id).join(', ') : 'none — Messages only'}
+                        </span>
+                      )}
                     </div>
                     <div className="mx-team-st">
                       <span className={`tag ${!m.staff ? 'new' : m.active ? 'ok' : 'mute'}`}>{!m.staff ? 'Administrator' : m.active ? 'Active' : 'Switched off'}</span>
@@ -111,7 +133,9 @@ export function TeamPage() {
                           title="Access level — they are asked to sign in again when it changes"
                           onChange={(e) => {
                             const access = e.target.value as Access;
-                            run(m.uid, () => updateMember(m.uid, { access }), `${m.name}: ${accessOf(access).label}`);
+                            run(m.uid, () => updateMember(m.uid, access === 'partial' && !m.modules.length ? { access, modules: DEFAULT_PARTIAL_MODULES } : { access }), `${m.name}: ${accessOf(access).label}`).then(
+                              () => access === 'partial' && setModsFor(m.uid)
+                            );
                           }}
                         >
                           {ACCESS_LEVELS.map((a) => (
@@ -134,6 +158,11 @@ export function TeamPage() {
                           <button type="button" className="btn sm gh" onClick={() => setEditing(m.uid)}>
                             Edit
                           </button>
+                          {m.access === 'partial' && (
+                            <button type="button" className="btn sm gh" onClick={() => setModsFor(m.uid)} title="Choose the modules this person can open">
+                              Modules
+                            </button>
+                          )}
                           {m.email && (
                             <button
                               type="button"
@@ -176,19 +205,21 @@ export function TeamPage() {
 
 function AddPerson({ members, onClose }: { members: Member[]; onClose: () => void }) {
   const { toast } = useApp();
-  const [v, setV] = useState<{ name: string; email: string; title: string; password: string; access: Access }>({
+  const [v, setV] = useState<{ name: string; email: string; title: string; password: string; access: Access; modules: string[]; photo: string }>({
     name: '',
     email: '',
     title: '',
     password: makePassword(),
     access: 'messages',
+    modules: DEFAULT_PARTIAL_MODULES.slice(),
+    photo: '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [made, setMade] = useState<{ email: string; password: string; access: Access } | null>(null);
   const [show, setShow] = useState(true);
 
-  const set = (k: keyof typeof v, val: string) => {
+  const set = (k: 'name' | 'email' | 'title' | 'password', val: string) => {
     setV((x) => ({ ...x, [k]: val }));
     setErrors((e) => ({ ...e, [k]: '', _form: '' }));
   };
@@ -253,6 +284,19 @@ function AddPerson({ members, onClose }: { members: Member[]; onClose: () => voi
         <h3>Add a person</h3>
         <span className="sub">They get their own login, with the access you choose.</span>
       </div>
+      <div className="panel-b mx-add-photo">
+        <PhotoField
+          value={v.photo}
+          name={v.name || '?'}
+          onChange={(photo) => setV((x) => ({ ...x, photo }))}
+          onError={(msg) => setErrors((e) => ({ ...e, photo: msg }))}
+        />
+        <div>
+          <b>Picture</b>
+          <span className="hint">Optional. Shown next to their name on every message, like in the ERP.</span>
+          {errors.photo && <span className="bad">{errors.photo}</span>}
+        </div>
+      </div>
       <div className="panel-b mx-add-g">
         <div className="fld">
           <label htmlFor="st-name">Name</label>
@@ -292,7 +336,10 @@ function AddPerson({ members, onClose }: { members: Member[]; onClose: () => voi
               role="radio"
               aria-checked={v.access === a.id}
               className={`mx-level lvl-${a.id} ${v.access === a.id ? 'on' : ''}`}
-              onClick={() => setV((x) => ({ ...x, access: a.id }))}
+              onClick={() => {
+                setV((x) => ({ ...x, access: a.id }));
+                setErrors((e) => ({ ...e, modules: '' }));
+              }}
             >
               <span className="mx-level-top">
                 <span className="mx-level-n">{i + 1}</span>
@@ -306,6 +353,19 @@ function AddPerson({ members, onClose }: { members: Member[]; onClose: () => voi
             </button>
           ))}
         </div>
+        {v.access === 'partial' && (
+          <div className="mx-mods-w">
+            <span className="mx-levels-h">Which modules can they open?</span>
+            <ModulePicker
+              value={v.modules}
+              onChange={(modules) => {
+                setV((x) => ({ ...x, modules }));
+                setErrors((e) => ({ ...e, modules: '' }));
+              }}
+            />
+            {errors.modules && <span className="bad">{errors.modules}</span>}
+          </div>
+        )}
       </div>
       {errors._form && (
         <div className="note bad mx-note" role="alert" style={{ margin: '0 16px 12px' }}>
@@ -359,5 +419,154 @@ function EditPerson({ m, onClose }: { m: Member; onClose: () => void }) {
         Cancel
       </button>
     </form>
+  );
+}
+
+/* ------------------------------ pictures ------------------------------ */
+
+/** A person's picture on the team list: click it to choose another. */
+function PhotoButton({ m, busy, onPick }: { m: Member; busy: boolean; onPick: (photo: string, done: string) => void }) {
+  const { toast } = useApp();
+  const input = useRef<HTMLInputElement | null>(null);
+  return (
+    <span className="mx-photo-b">
+      <button type="button" className="mx-photo-btn" disabled={busy} onClick={() => input.current?.click()} title={`Change ${m.name}’s picture`} aria-label={`Change ${m.name}’s picture`}>
+        <Avatar uid={m.uid} name={m.name} size={44} photo={m.photo} />
+        <span className="mx-photo-cam" aria-hidden="true">
+          <MIcon name="camera" size={13} />
+        </span>
+      </button>
+      {m.photo && (
+        <button type="button" className="mx-photo-x" disabled={busy} title="Remove the picture" aria-label={`Remove ${m.name}’s picture`} onClick={() => onPick('', 'Picture removed')}>
+          <MIcon name="x" size={9} />
+        </button>
+      )}
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files && e.target.files[0];
+          e.target.value = '';
+          if (!f) return;
+          try {
+            onPick(await photoFromFile(f), `Picture saved for ${m.name}`);
+          } catch (err: any) {
+            toast(String(err && err.message ? err.message : err));
+          }
+        }}
+      />
+    </span>
+  );
+}
+
+/** A picture chosen before the login exists (Add a person). */
+export function PhotoField({ value, name, onChange, onError, size = 64 }: { value: string; name: string; onChange: (v: string) => void; onError: (msg: string) => void; size?: number }) {
+  const input = useRef<HTMLInputElement | null>(null);
+  return (
+    <span className="mx-photo-b">
+      <button type="button" className="mx-photo-btn" onClick={() => input.current?.click()} aria-label="Choose a picture">
+        <Avatar uid="" name={name} size={size} photo={value} />
+        <span className="mx-photo-cam" aria-hidden="true">
+          <MIcon name="camera" size={14} />
+        </span>
+      </button>
+      {value && (
+        <button type="button" className="mx-photo-x" title="Remove the picture" aria-label="Remove the picture" onClick={() => onChange('')}>
+          <MIcon name="x" size={9} />
+        </button>
+      )}
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files && e.target.files[0];
+          e.target.value = '';
+          if (!f) return;
+          try {
+            onChange(await photoFromFile(f));
+            onError('');
+          } catch (err: any) {
+            onError(String(err && err.message ? err.message : err));
+          }
+        }}
+      />
+    </span>
+  );
+}
+
+/* ------------------------------ modules for Partial access ------------------------------ */
+
+function ModulePicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const all = PARTIAL_MODULES.map((x) => x.id);
+  return (
+    <div className="mx-mods">
+      <div className="mx-mods-bar">
+        <button type="button" className="link" onClick={() => onChange(all)}>
+          Tick all
+        </button>
+        <button type="button" className="link" onClick={() => onChange(DEFAULT_PARTIAL_MODULES.slice())}>
+          Day-to-day only
+        </button>
+        <button type="button" className="link" onClick={() => onChange([])}>
+          Clear
+        </button>
+      </div>
+      <div className="mx-mods-g">
+        {PARTIAL_MODULES.map((x) => {
+          const on = value.includes(x.id);
+          return (
+            <label key={x.id} className={`mx-mod-opt ${on ? 'on' : ''}`}>
+              <input type="checkbox" checked={on} onChange={() => onChange(on ? value.filter((id) => id !== x.id) : [...value, x.id])} />
+              <span>
+                <b>
+                  {x.label}
+                  {x.money && <em className="mx-mod-money">money</em>}
+                </b>
+                <small>{x.hint}</small>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function EditModules({ m, onClose }: { m: Member; onClose: () => void }) {
+  const { toast } = useApp();
+  const [mods, setMods] = useState<string[]>(m.modules);
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (!mods.length) {
+      toast('Tick at least one module, or set the login to Messages only.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateMember(m.uid, { modules: mods });
+      toast(`${m.name}: modules saved — they are asked to sign in again`);
+      onClose();
+    } catch (err: any) {
+      toast(String(err && err.message ? err.message : err));
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="mx-team-mods-edit">
+      <b>Modules for {m.name}</b>
+      <ModulePicker value={mods} onChange={setMods} />
+      <div className="mx-add-f">
+        <button type="button" className="btn sm pri" onClick={save} disabled={saving}>
+          {saving ? <span className="mx-spin" /> : null} Save modules
+        </button>
+        <button type="button" className="btn sm gh" onClick={onClose} disabled={saving}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }

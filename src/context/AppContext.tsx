@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import * as M from '../lib/re-data';
 import { NAV, PAGE_META } from '../lib/constants';
 import { ledgersReady, ledgerError } from '../lib/firestore-service';
+import { sectionOfColl } from '../lib/record-links';
 import type { User, Filters, ModalState, MenuState, DateRange } from '../lib/types';
 
 interface AppContextType {
@@ -33,6 +34,8 @@ interface AppContextType {
   range: DateRange;
   effectiveFilters: Filters;
   denied: (key?: string) => boolean;
+  /** A whole menu section this login may not open (Messages only, or a Partial login's unticked modules). */
+  sectionDenied: (id: string) => boolean;
   visibleTabs: (sec: any) => any[];
   visibleSections: () => any[];
 
@@ -1189,6 +1192,70 @@ export const FORMS_DEF: Record<string, any> = {
       return { id: z.id, msg: 'Zakat entry ' + z.id + ' recorded', go: 'costs/zakat' };
     },
   },
+  loan: {
+    title: 'Add a loan',
+    editTitle: 'Edit loan',
+    coll: 'loans',
+    update: (id: string, v: any) => M.updateLoan(id, v),
+    sub: 'A loan the company took (payable) or gave (receivable), entered by hand. It does not move money in Bank & Cash.',
+    fields: [
+      { g: 'Loan' },
+      { k: 'side', l: 'Loan payable / receivable', type: 'select', opts: () => M.LOAN_SIDES, def: 'payable', req: true, hint: 'Payable: money we borrowed and must pay back. Receivable: money we lent and will get back.' },
+      { k: 'party', l: 'Lender / borrower', req: true, ph: 'Person, company or bank' },
+      { k: 'contact', l: 'Phone', ph: '0300 1234567' },
+      { k: 'cnic', l: 'CNIC', ph: '35202-1234567-1' },
+      { k: 'date', l: 'Date taken / given', type: 'date', def: () => dstr(M.TODAY), req: true },
+      { k: 'dueDate', l: 'Due date', type: 'date', hint: 'When it should be paid back. Leave blank if open.' },
+      { k: 'office', l: 'Office / branch', type: 'select', opts: () => M.OFFICES, req: true },
+      { g: 'Amount' },
+      { k: 'amount', l: 'Loan amount (PKR)', type: 'money', req: true, min: 1 },
+      { k: 'rate', l: 'Profit / markup % (yearly)', type: 'number', ph: '0' },
+      { k: 'repaid', l: 'Already paid back', type: 'money', addOnly: true, hint: 'Anything paid back before this entry. Later repayments: the Repay button on the list.' },
+      { k: 'purpose', l: 'Purpose', ph: 'What the money is for', full: true },
+      { k: 'note', l: 'Note', full: true },
+      { k: 'attachments', l: 'Attachments', type: 'files', full: true },
+    ],
+    calc: (v: any) => [
+      ['Loan amount', n(v.amount)],
+      ['Paid back', n(v.repaid)],
+      [v.side === 'receivable' ? 'Still to receive' : 'Still to pay', Math.max(0, n(v.amount) - n(v.repaid)), true],
+    ],
+    validate: (v: any) => (n(v.repaid) > n(v.amount) ? { repaid: 'Cannot be more than the loan amount.' } : {}),
+    submit: (v: any) => {
+      const x = M.addLoan(v);
+      return { id: x.id, msg: 'Loan ' + x.id + ' recorded', go: 'finance/loans' };
+    },
+  },
+  loanPay: {
+    title: 'Record a loan repayment',
+    coll: 'loans',
+    sub: 'Money paid back on a loan — by us on a loan payable, to us on a loan receivable. It does not move money in Bank & Cash.',
+    fields: [
+      {
+        k: 'loanId',
+        l: 'Loan',
+        type: 'select',
+        req: true,
+        opts: () => (M.DATA as any).loans.filter((x: any) => x.outstanding > 0).map((x: any) => [x.id, `${x.id} · ${M.loanSideLabel(x.side)} · ${x.party} · ${M.fmt(x.outstanding)} left`]),
+      },
+      { k: 'amount', l: 'Amount paid back (PKR)', type: 'money', req: true, min: 1 },
+      { k: 'date', l: 'Date', type: 'date', def: () => dstr(M.TODAY), req: true, maxToday: true },
+      { k: 'note', l: 'Note', ph: 'Cheque no., how it was paid…', full: true },
+    ],
+    calc: (v: any) => {
+      const x = (M.DATA as any).loans.find((l: any) => l.id === v.loanId);
+      if (!x) return null;
+      return [
+        ['Still owed now', x.outstanding],
+        ['This repayment', n(v.amount)],
+        ['Left after it', Math.max(0, x.outstanding - n(v.amount)), true],
+      ];
+    },
+    submit: (v: any) => {
+      const x = M.addLoanRepayment(v);
+      return { id: x.id, msg: `${M.fmt(n(v.amount))} recorded on ${x.id}`, go: 'finance/loans' };
+    },
+  },
   bill: {
     title: 'Add a bill',
     editTitle: 'Edit bill',
@@ -1329,22 +1396,59 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const role = user.role;
 
+  // A Partial login opens only the modules (menu sections) the administrator ticked for it.
+  // Home, Alerts and Messages are always there; managing logins never is.
+  const modules = role === 'Partial' && Array.isArray(user.modules) ? user.modules : null;
+  const modulesKey = modules ? modules.join(',') : '';
+  const partialDeny = useMemo(() => {
+    if (!modules) return null;
+    const allow = new Set<string>();
+    const deny = new Set<string>(['team', 'allMessages', 'adminAccount']);
+    NAV.forEach((sec) => {
+      if (sec.id === 'messages') return;
+      const on = modules.includes(sec.id);
+      sec.tabs.forEach((t) => {
+        if (sec.id === 'dashboard' && (t.id === 'home' || t.id === 'alerts')) return;
+        [t.need, t.id === sec.id ? null : t.id].forEach((k) => k && (on ? allow : deny).add(k));
+      });
+    });
+    // Money screens reached from elsewhere (quick add, alerts) follow their module.
+    if (!modules.includes('costs')) ['expenses', 'salaries', 'bills', 'tax', 'zakat', 'charity'].forEach((k) => deny.add(k));
+    if (!modules.includes('admin')) ['transactions', 'audit'].forEach((k) => deny.add(k));
+    if (!modules.includes('dashboard')) deny.add('dashboard');
+    allow.forEach((k) => deny.delete(k));
+    ['team', 'allMessages', 'adminAccount'].forEach((k) => deny.add(k));
+    return deny;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modulesKey]);
+
   const denied = useCallback(
     (key?: string) => {
       if (!key) return false;
+      if (partialDeny) return partialDeny.has(key);
       const roleConfig = (M.ROLES as any)[role];
       return !!roleConfig && (roleConfig.deny || []).indexOf(key) >= 0;
     },
-    [role]
+    [role, partialDeny]
   );
 
   const sectionOf = useCallback((id: string) => NAV.find((s) => s.id === id), []);
   // A staff login has Messages only; every other section is hidden from it (and the database
   // refuses it the records anyway).
   const staff = role === 'Staff';
+  const sectionDenied = useCallback(
+    (id: string) => {
+      if (staff) return id !== 'messages';
+      if (modules) return id !== 'messages' && id !== 'dashboard' && !modules.includes(id);
+      return false;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [staff, modulesKey]
+  );
   const visibleTabs = useCallback(
-    (sec: any) => (!sec || (staff && sec.id !== 'messages') ? [] : sec.tabs.filter((t: any) => !denied(t.need))),
-    [denied, staff]
+    (sec: any) => (!sec || sectionDenied(sec.id) ? [] : sec.tabs.filter((t: any) => !denied(t.need) && !(modules && sec.id === 'dashboard' && t.id !== 'home' && t.id !== 'alerts' && !modules.includes('dashboard')))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [denied, sectionDenied, modulesKey]
   );
   const visibleSections = useCallback(
     () => NAV.filter((s) => visibleTabs(s).length > 0),
@@ -1510,7 +1614,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const closeMenu = useCallback(() => setMenu(null), []);
 
+  const sectionDeniedRef = useRef(sectionDenied);
+  sectionDeniedRef.current = sectionDenied;
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const openModal = useCallback((id: string, preset?: Record<string, any>) => {
+    // A form for a module this login was not given does not open (e.g. from a quick-add menu).
+    const formColl = FORMS_DEF[id] && FORMS_DEF[id].coll;
+    // Payments are recorded from many screens (a sale's receipt, a bill's payment), so they are not held to one module.
+    const formSec = formColl && formColl !== 'payments' ? sectionOfColl(formColl) : '';
+    if (formSec && sectionDeniedRef.current(formSec)) {
+      setMenu(null);
+      toastRef.current('Your login has not been given this module.');
+      return;
+    }
     let values = formDefaults(id);
     if (preset) {
       const F = FORMS_DEF[id];
@@ -1610,7 +1727,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const LEDGERS = ['categories', 'properties', 'sales', 'commissions', 'expenses', 'payments', 'audit', 'invoices', 'agents', 'taxes', 'zakat', 'bills', 'salaries', 'tasks', 'taskProjects', 'projectPlans', 'income'];
+    const LEDGERS = ['categories', 'properties', 'sales', 'commissions', 'expenses', 'payments', 'audit', 'invoices', 'agents', 'taxes', 'zakat', 'bills', 'salaries', 'tasks', 'taskProjects', 'projectPlans', 'income', 'loans'];
     const before: Record<string, number> = {};
     LEDGERS.forEach((key) => {
       before[key] = (M.DATA as any)[key].length;
@@ -1856,6 +1973,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         range,
         effectiveFilters,
         denied,
+        sectionDenied,
         visibleTabs,
         visibleSections,
         goto,

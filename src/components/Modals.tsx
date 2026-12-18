@@ -6,6 +6,7 @@ import { Icon } from './Icons';
 import * as M from '../lib/re-data';
 import { AttachmentsField } from './Attachments';
 import { DateField } from './DateField';
+import { ThreadButton } from './messages/parts';
 
 const dstr = (d: Date | string) => (d instanceof Date ? M.dateInput(d) : d);
 
@@ -98,6 +99,11 @@ export function Modals() {
                 : F.sub}
             </p>
           </div>
+          {editId && F.coll && (
+            <span className="mx-modal-thread" title="Messages about this record">
+              <ThreadButton coll={F.coll} id={editId} label />
+            </span>
+          )}
           <button type="button" className="x" onClick={closeModal} aria-label="Close">
             <Icon name="x" />
           </button>

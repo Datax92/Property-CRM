@@ -35,6 +35,19 @@ function ComposeForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
   const [discard, setDiscard] = useState(false);
+  // Full screen gives a long message room: the button in the title bar, or a double-click on the
+  // title bar or the writing box. Remembered for the next message.
+  const [big, setBig] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem('mx-compose-big') === '1');
+  const toggleBig = () =>
+    setBig((b) => {
+      try {
+        window.localStorage.setItem('mx-compose-big', b ? '0' : '1');
+      } catch {
+        /* private browsing */
+      }
+      return !b;
+    });
+  const about = !record ? preset.about || null : null;
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
 
   const dirty = body.trim() !== (preset.body || '').trim() || attachments.length !== (preset.attachments || []).length || (!replyTo && subject.trim() !== (preset.subject || '').trim());
@@ -55,7 +68,7 @@ function ComposeForm() {
 
   const submit = async () => {
     if (sending || !me) return;
-    const input = { to, cc: showCc ? cc : [], subject, body, kind, record, attachments, replyTo };
+    const input = { to, cc: showCc ? cc : [], subject, body, kind, record, about, attachments, replyTo };
     const e = validateSend(input, me.uid);
     setErrors(e);
     if (Object.keys(e).length) return;
@@ -82,12 +95,15 @@ function ComposeForm() {
         }
       }}
     >
-      <div className="modal mx-compose" role="dialog" aria-modal="true" aria-labelledby="mx-compose-h">
-        <div className="modal-h">
+      <div className={`modal mx-compose ${big ? 'big' : ''}`} role="dialog" aria-modal="true" aria-labelledby="mx-compose-h">
+        <div className="modal-h" onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && toggleBig()} title="Double-click for full screen">
           <div>
             <h2 id="mx-compose-h">{title}</h2>
-            <p>{replyTo ? `In the conversation “${replyTo.subject || 'No subject'}”` : 'To one or more people on the team.'}</p>
+            <p>{replyTo ? `In the conversation “${replyTo.subject || 'No subject'}”` : about ? `About the ${about.module} module` : 'To one or more people on the team.'}</p>
           </div>
+          <button type="button" className="x mx-big-btn" onClick={toggleBig} aria-label={big ? 'Smaller window' : 'Full screen'} title={big ? 'Smaller window' : 'Full screen — more room to write'}>
+            <MIcon name={big ? 'shrink' : 'expand'} />
+          </button>
           <button type="button" className="x" onClick={tryClose} aria-label="Close">
             <MIcon name="x" />
           </button>
@@ -160,6 +176,15 @@ function ComposeForm() {
                 </div>
               </div>
 
+              {about && !record && (
+                <div className="mx-row">
+                  <label>Module</label>
+                  <div className="mx-row-f">
+                    <span className="mx-mod-chip">{about.module}</span>
+                    <span className="mx-hint">Kept with the module’s messages. Pick a record below to tie it to one entry instead.</span>
+                  </div>
+                </div>
+              )}
               {hasRecords && (
                 <div className="mx-row">
                   <label>About</label>
@@ -193,8 +218,9 @@ function ComposeForm() {
             className="mx-body"
             value={body}
             onChange={(e) => { setBody(e.target.value); setErrors((x) => ({ ...x, body: '' })); }}
-            placeholder="Write your message…"
-            rows={8}
+            placeholder="Write your message…  (double-click here for full screen)"
+            rows={big ? 20 : 12}
+            onDoubleClick={() => !big && toggleBig()}
             maxLength={MAX_BODY}
             aria-label="Message"
             aria-invalid={!!errors.body}

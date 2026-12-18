@@ -47,6 +47,56 @@ export function MessagesPage() {
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [limit, setLimit] = useState(PAGE);
   const listRef = useRef<HTMLDivElement | null>(null);
+  // The reading pane can fill the window (double-click a message, or the button above it).
+  const [full, setFull] = useState(false);
+  // How wide the list is: the divider between the list and the message can be dragged.
+  const splitRef = useRef<HTMLDivElement | null>(null);
+  const [listW, setListW] = useState<number | null>(null);
+  useEffect(() => {
+    try {
+      const v = Number(window.localStorage.getItem('mx-list-w'));
+      if (v > 0) setListW(v);
+    } catch {
+      /* private browsing */
+    }
+  }, []);
+  const startResize = (e: React.PointerEvent) => {
+    const box = splitRef.current;
+    if (!box) return;
+    e.preventDefault();
+    const left = box.getBoundingClientRect().left;
+    const max = box.getBoundingClientRect().width - 360;
+    let w = listW || 0;
+    const move = (ev: PointerEvent) => {
+      w = Math.max(300, Math.min(max, ev.clientX - left));
+      setListW(w);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.classList.remove('mx-resizing');
+      try {
+        window.localStorage.setItem('mx-list-w', String(Math.round(w)));
+      } catch {
+        /* private browsing */
+      }
+    };
+    document.body.classList.add('mx-resizing');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  const resetWidth = () => {
+    setListW(null);
+    try {
+      window.localStorage.removeItem('mx-list-w');
+    } catch {
+      /* private browsing */
+    }
+  };
+  const openFull = useCallback((id: string) => {
+    setSelId(id);
+    setFull(true);
+  }, []);
 
   // A new folder starts with nothing ticked or open, and the first screenful — unless the move
   // was made to show a message picked elsewhere.
@@ -56,8 +106,15 @@ export function MessagesPage() {
     setLimit(PAGE);
     setCollapsed([]);
     if (keepSel.current) keepSel.current = false;
-    else setSelId(null);
+    else {
+      setSelId(null);
+      setFull(false);
+    }
   }, [folder]);
+  // Nothing open, nothing to fill the screen with.
+  useEffect(() => {
+    if (!selId) setFull(false);
+  }, [selId]);
 
   /* ---------- what is in the folder ---------- */
   const inFolder = useCallback(
@@ -254,8 +311,13 @@ export function MessagesPage() {
       } else if (part && selected && selected.fromUid !== uid && e.key === 'u') {
         e.preventDefault();
         markUnread([selected.id]);
+      } else if (e.key === 'Escape' && full && !document.querySelector('.mx-pop')) {
+        setFull(false);
       } else if (e.key === 'Escape' && selId && !document.querySelector('.mx-pop')) {
         setSelId(null);
+      } else if (selected && e.key === 'f') {
+        e.preventDefault();
+        setFull((x) => !x);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -345,7 +407,11 @@ export function MessagesPage() {
         })}
       </div>
 
-      <div className={`mx-split ${selected ? 'has-sel' : ''} ${error || (ready && isAdmin && others === 0) ? 'has-note' : ''}`}>
+      <div
+        ref={splitRef}
+        className={`mx-split ${selected ? 'has-sel' : ''} ${error || (ready && isAdmin && others === 0) ? 'has-note' : ''}`}
+        style={listW ? { gridTemplateColumns: `${listW}px 10px minmax(0, 1fr)` } : undefined}
+      >
         {/* ---------------- the list ---------------- */}
         <section className="mx-list panel" aria-label="Messages">
           <div className="mx-tools">
@@ -477,6 +543,7 @@ export function MessagesPage() {
                           picked={picked.includes(m.id)}
                           onPick={togglePick}
                           onOpen={setSelId}
+                          onOpenFull={openFull}
                           nameOf={nameOf}
                           replies={threadOf(m.threadId).length - 1}
                         />
@@ -504,13 +571,25 @@ export function MessagesPage() {
           </div>
         </section>
 
+        <div
+          className="mx-grip"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Drag to change the width of the list"
+          title="Drag to widen or narrow the list · double-click to reset"
+          onPointerDown={startResize}
+          onDoubleClick={resetWidth}
+        />
+
         {/* ---------------- the reading pane ---------------- */}
-        <section className="mx-pane panel" aria-label="Message">
+        <section className={`mx-pane panel ${full && selected ? 'full' : ''}`} aria-label="Message">
           {selected ? (
             <Reading
               key={selected.threadId}
               m={selected}
-              onBack={() => setSelId(null)}
+              full={full}
+              onFull={() => setFull((x) => !x)}
+              onBack={() => (full ? setFull(false) : setSelId(null))}
               onReply={(all) => reply(selected, all)}
               onForward={() => forward(selected)}
               onArchive={() => archive([selected.id], !stateOf(selected).archived)}
@@ -553,6 +632,7 @@ const Row = React.memo(function Row({
   picked,
   onPick,
   onOpen,
+  onOpenFull,
   nameOf,
   replies,
 }: {
@@ -564,6 +644,7 @@ const Row = React.memo(function Row({
   picked: boolean;
   onPick: (id: string) => void;
   onOpen: (id: string) => void;
+  onOpenFull: (id: string) => void;
   nameOf: (u: string, m?: Message) => string;
   replies: number;
 }) {
@@ -578,6 +659,8 @@ const Row = React.memo(function Row({
       data-row={m.id}
       style={{ animationDelay: `${Math.min(index, 12) * 22}ms` }}
       onClick={() => onOpen(m.id)}
+      onDoubleClick={() => onOpenFull(m.id)}
+      title="Double-click to open full screen"
       role="button"
       tabIndex={0}
       aria-current={on ? 'true' : undefined}
@@ -590,7 +673,7 @@ const Row = React.memo(function Row({
     >
       <input type="checkbox" checked={picked} onChange={() => onPick(m.id)} onClick={(e) => e.stopPropagation()} aria-label={`Tick ${m.subject}`} />
       <span className="mx-unread-dot" aria-hidden="true" />
-      <Avatar uid={avatarUid} name={avatarName} size={34} />
+      <Avatar uid={avatarUid} name={avatarName} size={38} />
       <div className="mx-row-main">
         <div className="mx-row-top">
           <span className="mx-row-who">{who}</span>
@@ -626,6 +709,8 @@ const Row = React.memo(function Row({
 
 function Reading({
   m,
+  full,
+  onFull,
   onBack,
   onReply,
   onForward,
@@ -636,6 +721,8 @@ function Reading({
   settle,
 }: {
   m: Message;
+  full: boolean;
+  onFull: () => void;
   onBack: () => void;
   onReply: (all: boolean) => void;
   onForward: () => void;
@@ -654,6 +741,14 @@ function Reading({
   const thread = threadOf(m.threadId);
   const [showAll, setShowAll] = useState(false);
   const [draft, setDraft] = useState('');
+  const draftRef = useRef<HTMLTextAreaElement | null>(null);
+  // The reply box grows with what is written, up to about half the pane.
+  useEffect(() => {
+    const el = draftRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight + 2, Math.max(140, Math.round((el.closest('.mx-read') as HTMLElement | null)?.clientHeight || 600) * 0.5))}px`;
+  }, [draft, full]);
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -712,6 +807,9 @@ function Reading({
           <MIcon name="forward" size={14} /> Forward
         </button>
         <span className="spacer" />
+        <button type="button" className={`iconbtn ${full ? 'mx-on-b' : ''}`} onClick={onFull} title={full ? 'Back to the list (Esc)' : 'Full screen (f, or double-click a message)'} aria-pressed={full}>
+          <MIcon name={full ? 'shrink' : 'expand'} />
+        </button>
         {part && (
           <>
             <button
@@ -737,7 +835,9 @@ function Reading({
       </div>
 
       <div className="mx-read-b" ref={bodyRef}>
-        <h2 className="mx-read-subj">{root.subject || '(no subject)'}</h2>
+        <h2 className="mx-read-subj" onDoubleClick={onFull} title="Double-click for full screen">
+          {root.subject || '(no subject)'}
+        </h2>
         <div className="mx-read-meta">
           {m.module && <span className="mx-mod-chip">{m.module}</span>}
           {m.recordLabel &&
@@ -814,10 +914,12 @@ function Reading({
           </div>
           <div className="mx-quick-f">
             <textarea
+              ref={draftRef}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Write a reply…"
-              rows={draft.split('\n').length > 2 ? 4 : 2}
+              placeholder={full ? 'Write a reply…' : 'Write a reply…  (double-click for full screen)'}
+              rows={4}
+              onDoubleClick={() => !full && onFull()}
               aria-label="Reply"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {

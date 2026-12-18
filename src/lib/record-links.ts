@@ -13,6 +13,8 @@ export interface RecordKind {
   path: (r: any) => string;
   /** The access a login needs to see this kind (as in the menus). */
   need?: string;
+  /** The menu section the records are kept in (for a module's messages). */
+  section: string;
 }
 
 const join = (...parts: any[]) => parts.filter((x) => x != null && String(x).trim() && x !== '—').join(' · ');
@@ -24,25 +26,32 @@ const invoicePath = (r: any) => {
 };
 
 export const RECORD_KINDS: RecordKind[] = [
-  { coll: 'properties', module: 'Property', label: (r) => join(r.id, r.name, r.project), path: () => 'properties/purchases' },
-  { coll: 'sales', module: 'Sale', label: (r) => join(r.id, r.property, r.buyer && '→ ' + r.buyer), path: () => 'sales/register' },
+  { coll: 'properties', module: 'Property', section: 'properties', label: (r) => join(r.id, r.name, r.project), path: () => 'properties/purchases' },
+  { coll: 'costSheets', module: 'Cost sheet', section: 'trading', label: (r) => join(r.id, r.propertyName || r.property || r.name), path: () => 'trading/sheets' },
+  { coll: 'sales', module: 'Sale', section: 'sales', label: (r) => join(r.id, r.property, r.buyer && '→ ' + r.buyer), path: () => 'sales/register' },
   {
     coll: 'invoices',
     module: 'Invoice',
+    section: 'sales',
     label: (r) => join(r.id, r.type === 'purchase' ? 'Purchase' : r.type === 'proforma' ? 'Proforma' : 'Sale', r.buyerName || r.sellerName, r.propertyName),
     path: invoicePath,
   },
-  { coll: 'tasks', module: 'Task', label: (r) => join(r.id, r.text), path: () => 'tasks/list' },
-  { coll: 'agents', module: 'Agent', label: (r) => join(r.id, r.name), path: () => 'agents/directory', need: 'agents' },
-  { coll: 'commissions', module: 'Commission', label: (r) => join(r.id, r.agent, r.property), path: () => 'agents/commissions' },
-  { coll: 'expenses', module: 'Expense', label: (r) => join(r.id, r.category, r.vendor), path: (r) => (r.group === 'Assets' ? 'finance/assets' : 'costs/expenses'), need: 'expenses' },
-  { coll: 'bills', module: 'Bill', label: (r) => join(r.id, r.type, r.vendor, r.period), path: () => 'costs/bills', need: 'bills' },
-  { coll: 'salaries', module: 'Salary', label: (r) => join(r.id, r.employee, r.month), path: () => 'costs/salaries', need: 'salaries' },
-  { coll: 'income', module: 'Income', label: (r) => join(r.id, r.category, r.party), path: () => 'income/register', need: 'pnl' },
-  { coll: 'payments', module: 'Transaction', label: (r) => join(r.id, r.party, r.category), path: () => 'admin/transactions', need: 'transactions' },
-  { coll: 'taxes', module: 'Tax', label: (r) => join(r.id, r.type || r.kind, r.period), path: () => 'costs/tax', need: 'tax' },
-  { coll: 'zakat', module: 'Zakat', label: (r) => join(r.id, r.year || r.period), path: () => 'costs/zakat', need: 'zakat' },
+  { coll: 'tasks', module: 'Task', section: 'tasks', label: (r) => join(r.id, r.text), path: () => 'tasks/list' },
+  { coll: 'projectPlans', module: 'Project plan', section: 'tasks', label: (r) => join(r.id, r.project, r.category), path: () => 'tasks/plans' },
+  { coll: 'agents', module: 'Agent', section: 'agents', label: (r) => join(r.id, r.name), path: () => 'agents/directory', need: 'agents' },
+  { coll: 'commissions', module: 'Commission', section: 'agents', label: (r) => join(r.id, r.agent, r.property), path: () => 'agents/commissions' },
+  { coll: 'loans', module: 'Loan', section: 'finance', label: (r) => join(r.id, r.side === 'receivable' ? 'Receivable' : 'Payable', r.party), path: () => 'finance/loans', need: 'payables' },
+  { coll: 'expenses', module: 'Expense', section: 'costs', label: (r) => join(r.id, r.category, r.vendor), path: (r) => (r.group === 'Assets' ? 'finance/assets' : 'costs/expenses'), need: 'expenses' },
+  { coll: 'bills', module: 'Bill', section: 'costs', label: (r) => join(r.id, r.type, r.vendor, r.period), path: () => 'costs/bills', need: 'bills' },
+  { coll: 'salaries', module: 'Salary', section: 'costs', label: (r) => join(r.id, r.employee, r.month), path: () => 'costs/salaries', need: 'salaries' },
+  { coll: 'income', module: 'Income', section: 'income', label: (r) => join(r.id, r.category, r.party), path: () => 'income/register', need: 'pnl' },
+  { coll: 'payments', module: 'Transaction', section: 'admin', label: (r) => join(r.id, r.party, r.category), path: () => 'admin/transactions', need: 'transactions' },
+  { coll: 'taxes', module: 'Tax', section: 'costs', label: (r) => join(r.id, r.type || r.kind, r.period), path: () => 'costs/tax', need: 'tax' },
+  { coll: 'zakat', module: 'Zakat', section: 'costs', label: (r) => join(r.id, r.year || r.period), path: () => 'costs/zakat', need: 'zakat' },
 ];
+
+/** The menu section a kind of record belongs to, e.g. sales → "sales", bills → "costs". */
+export const sectionOfColl = (coll?: string | null) => RECORD_KINDS.find((k) => k.coll === coll)?.section || '';
 
 export const kindOf = (coll?: string | null) => RECORD_KINDS.find((k) => k.coll === coll) || null;
 

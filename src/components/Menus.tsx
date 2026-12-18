@@ -203,6 +203,9 @@ export function Menus() {
         <button type="button" disabled={denied('bills')} onClick={() => !denied('bills') && openModal('bill')}>
           <Icon name="wallet" /> Bill
         </button>
+        <button type="button" disabled={denied('payables')} onClick={() => !denied('payables') && openModal('loan')}>
+          <Icon name="bank" /> Loan (payable / receivable)
+        </button>
       </>
     );
   } else if (id === 'bell') {

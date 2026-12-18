@@ -24,7 +24,7 @@ import { MessagesPage } from './messages/MessagesPage';
 import { TeamPage } from './messages/TeamPage';
 
 export function MainRouter() {
-  const { page, tab, role, denied } = useApp();
+  const { page, tab, role, denied, sectionDenied } = useApp();
 
   const pageKey = page === 'account' || page === 'search' || page === 'appearance' ? page : `${page}/${tab}`;
   const meta = PAGE_META[pageKey] || { t: 'Page' };
@@ -32,7 +32,7 @@ export function MainRouter() {
 
   if (sec) {
     const t = sec.tabs.find((x) => x.id === tab);
-    if (t && denied(t.need)) {
+    if ((t && denied(t.need)) || (page !== 'dashboard' && sectionDenied(page))) {
       return (
         <PageShell title={meta.t} u={meta.u} p={meta.p} tools={false}>
           <div className="note">
@@ -40,7 +40,7 @@ export function MainRouter() {
               <Icon name="lock" />
             </span>
             <div>
-              Your role (<b>{role}</b>) does not have access to {meta.t.toLowerCase()}.
+              {role === 'Partial' ? <>Your login has not been given this module. Ask the administrator to tick it for you in Admin → Team &amp; logins.</> : <>Your role (<b>{role}</b>) does not have access to {meta.t.toLowerCase()}.</>}
             </div>
           </div>
         </PageShell>

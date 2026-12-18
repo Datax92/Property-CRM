@@ -21,7 +21,8 @@ export function AppShell() {
   const { setUser, refreshData, toast, page, tab, goto, user: appUser } = useApp();
   // A Messages-only login has no business screens; Partial and Full logins load the records.
   const staff = !!authUser?.staff && (authUser.access || 'messages') === 'messages';
-  const partial = !!authUser?.staff && authUser.access === 'partial';
+  // A Partial login without the Costs module never loads salaries (the database keeps them from it).
+  const partial = !!authUser?.staff && authUser.access === 'partial' && !(authUser.modules || []).includes('costs');
   const mainRef = useRef<HTMLElement | null>(null);
   const [dbError, setDbError] = useState<string | null>(null);
 

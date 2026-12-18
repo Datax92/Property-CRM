@@ -6,7 +6,7 @@ import { Icon } from './Icons';
 import * as M from '../lib/re-data';
 import type { TableColumn } from '../lib/types';
 import { AttachButton } from './Attachments';
-import { ThreadButton } from './messages/parts';
+import { ModuleThreadButton, ThreadButton } from './messages/parts';
 import { BrandMark } from './Brand';
 import { DateField } from './DateField';
 import { PrintingContext } from './PrintNow';
@@ -668,6 +668,7 @@ export function PageShell({
           <h1>
             {title}
             {u && <span className="u">{u}</span>}
+            <ModuleThreadButton />
           </h1>
           {p && <p>{p}</p>}
         </div>

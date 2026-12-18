@@ -6,6 +6,7 @@ import { useMessages, useMessagesOptional } from '../../context/MessagesContext'
 import { avatarHue, FLAGS, flagOf, type FlagId, type Member, type Message } from '../../lib/messages';
 import { RECORD_KINDS, kindOf, recordLink, searchRecords } from '../../lib/record-links';
 import { useApp } from '../../context/AppContext';
+import { NAV } from '../../lib/constants';
 
 /* ------------------------------ icons ------------------------------ */
 
@@ -97,6 +98,25 @@ export function MIcon({ name, size = 16 }: { name: string; size?: number }) {
         <svg {...s} {...P}>
           <path d="M1.8 6.4L8 2.2l6.2 4.2v6.2a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z" />
           <path d="M2.2 6.8L8 10.6l5.8-3.8" />
+        </svg>
+      );
+    case 'camera':
+      return (
+        <svg {...s} {...P}>
+          <path d="M2 5.6a1 1 0 0 1 1-1h2l1.1-1.6h3.8L11 4.6h2a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" />
+          <circle cx="8" cy="8.6" r="2.4" />
+        </svg>
+      );
+    case 'expand':
+      return (
+        <svg {...s} {...P}>
+          <path d="M9.6 2.4h4v4M13.6 2.4L9.2 6.8M6.4 13.6h-4v-4M2.4 13.6l4.4-4.4" />
+        </svg>
+      );
+    case 'shrink':
+      return (
+        <svg {...s} {...P}>
+          <path d="M13.6 6.4h-4v-4M9.6 6.4L14 2M2.4 9.6h4v4M6.4 9.6L2 14" />
         </svg>
       );
     case 'chat':
@@ -207,16 +227,22 @@ export function dayGroup(d: Date, now = new Date()) {
 
 /* ------------------------------ small pieces ------------------------------ */
 
-export function Avatar({ uid, name, size = 32 }: { uid: string; name: string; size?: number }) {
+export function Avatar({ uid, name, size = 32, photo, square }: { uid: string; name: string; size?: number; photo?: string; square?: boolean }) {
+  // The person's photo, when the team list has one; else their initials on their own colour.
+  const ctx = useMessagesOptional();
+  const pic = photo !== undefined ? photo : (uid && ctx ? ctx.memberOf(uid)?.photo : '') || '';
   const h = avatarHue(uid || name);
   const parts = String(name || '?').trim().split(/\s+/);
   const ini = (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : (parts[0] || '?').slice(0, 2)).toUpperCase();
+  const box = { width: size, height: size, flex: `0 0 ${size}px`, borderRadius: square ? Math.max(4, Math.round(size * 0.14)) : '50%' };
+  if (pic) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img className="mx-av mx-av-img" src={pic} alt="" style={box} aria-hidden="true" draggable={false} />
+    );
+  }
   return (
-    <span
-      className="mx-av"
-      style={{ width: size, height: size, flex: `0 0 ${size}px`, fontSize: Math.round(size * 0.38), background: `hsl(${h} 46% 42%)` }}
-      aria-hidden="true"
-    >
+    <span className="mx-av" style={{ ...box, fontSize: Math.round(size * 0.38), background: `hsl(${h} 46% 42%)` }} aria-hidden="true">
       {ini}
     </span>
   );
@@ -549,7 +575,7 @@ export function RecordPicker({ value, onChange }: { value: RecordRef | null; onC
 /* ------------------------------ the button on a record row ------------------------------ */
 
 /** Speech bubble in a list row: how many messages are about the record, and opens them. */
-export function ThreadButton({ coll, id }: { coll: string; id: string }) {
+export function ThreadButton({ coll, id, label }: { coll: string; id: string; label?: boolean }) {
   const ctx = useMessagesOptional();
   if (!ctx || !kindOf(coll)) return null;
   const { count, unread } = ctx.forRecord(coll, id);
@@ -566,6 +592,30 @@ export function ThreadButton({ coll, id }: { coll: string; id: string }) {
       onClick={open}
     >
       <MIcon name="chat" size={14} />
+      {label && <span>Messages</span>}
+      {count > 0 && <b>{count}</b>}
+    </button>
+  );
+}
+
+/** The small speech bubble beside a module's title: everything said about the module and its
+    records, opened in the side panel. Shown on every module, like the ERP's comment button. */
+export function ModuleThreadButton() {
+  const ctx = useMessagesOptional();
+  const { page } = useApp();
+  const sec = NAV.find((s) => s.id === page);
+  if (!ctx || !ctx.hasRecords || !sec || sec.id === 'messages') return null;
+  const { count, unread } = ctx.forSection(sec.id);
+  return (
+    <button
+      type="button"
+      className={`mx-tbtn mx-modbtn ${count ? 'has' : ''} ${unread ? 'unread' : ''}`}
+      title={count ? `${count} message${count === 1 ? '' : 's'} about ${sec.label}${unread ? ` · ${unread} unread` : ''}` : `Messages about ${sec.label}`}
+      aria-label={`Messages about ${sec.label}`}
+      onClick={() => ctx.openThread({ coll: '', id: '', label: sec.label, module: sec.label, section: sec.id })}
+      data-noprint="1"
+    >
+      <MIcon name="chat" size={15} />
       {count > 0 && <b>{count}</b>}
     </button>
   );
@@ -591,7 +641,7 @@ export function MessageCard({
   return (
     <article className={`mx-card ${focus ? 'focus' : ''} ${compact ? 'compact' : ''}`} data-mid={m.id}>
       <header className="mx-card-h">
-        <Avatar uid={m.fromUid} name={m.fromName} size={compact ? 30 : 36} />
+        <Avatar uid={m.fromUid} name={m.fromName} size={compact ? 42 : 50} square />
         <div className="mx-card-who">
           <div className="mx-card-from">
             <b>{m.fromUid === me?.uid ? 'You' : m.fromName}</b>

@@ -92,7 +92,9 @@ function withSpare(cells: (string | null)[]) {
 
 /** Home: premium shortcuts on top, then one large icon per area of the business. */
 export function HomePage() {
-  const { effectiveFilters: f, range: r, numbers, grossBasis, goto, denied, setRangeKey, openModal, openCostSheet } = useApp();
+  const { effectiveFilters: f, range: r, numbers, grossBasis, goto, denied: deniedKey, sectionDenied, setRangeKey, openModal, openCostSheet } = useApp();
+  // A tile is hidden when its screen is, including a module a Partial login was not given.
+  const denied = (need?: string, go?: string) => deniedKey(need) || (!!go && sectionDenied(go.split('/')[0]));
   const msgs = useMessagesOptional();
   const { look, update, surprise } = useAppearance();
   const tone = findWallpaper(look.wallpaper).tone;
@@ -203,8 +205,8 @@ export function HomePage() {
   const pending = useRef<{ from: number; x: number; y: number; id: number } | null>(null);
   const justDragged = useRef(false);
 
-  const visible = (id: string | null) => !!id && !!TILES[id] && !denied(TILES[id].need);
-  const hidden = Object.keys(TILES).filter((id) => !cells.includes(id) && !denied(TILES[id].need));
+  const visible = (id: string | null) => !!id && !!TILES[id] && !denied(TILES[id].need, TILES[id].go);
+  const hidden = Object.keys(TILES).filter((id) => !cells.includes(id) && !denied(TILES[id].need, TILES[id].go));
 
   const cellAt = (x: number, y: number): number | null => {
     const el = document.elementFromPoint(x, y) as HTMLElement | null;

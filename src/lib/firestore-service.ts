@@ -33,7 +33,12 @@ const COLLECTIONS = [
   'projectPlans',
   'income',
   'categories',
+  'loans',
 ] as const;
+
+/* Ledgers added after the rules were last published: a refusal here (rules not yet published)
+   leaves the ledger empty instead of taking the whole portal offline. */
+const NEWER = ['loans'];
 
 export type CollectionName = typeof COLLECTIONS[number] | 'users';
 
@@ -222,6 +227,12 @@ export function syncFirestoreData(onUpdate: () => void, skip: string[] = []): ()
         },
         (error) => {
           console.warn(`Firestore listener warning for ${colName}:`, error.message);
+          if (NEWER.includes(colName) && (error as any).code === 'permission-denied') {
+            (M.DATA as any)[colName] = [];
+            loaded.add(colName);
+            onUpdate();
+            return;
+          }
           setReadError(readErrorMessage(error));
           loaded.add(colName);
           onUpdate();

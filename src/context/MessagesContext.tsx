@@ -18,6 +18,7 @@ import {
   type MsgKind,
 } from '../lib/messages';
 import type { Attachment } from '../lib/uploads';
+import { sectionOfColl } from '../lib/record-links';
 
 export interface ComposePreset {
   to?: string[];
@@ -26,15 +27,20 @@ export interface ComposePreset {
   body?: string;
   kind?: MsgKind;
   record?: { coll: string; id: string; label: string; module: string } | null;
+  /** A message about a whole module (e.g. Sales), not one record. */
+  about?: { section: string; module: string } | null;
   replyTo?: Message | null;
   attachments?: Attachment[];
 }
 
 export interface ThreadTarget {
+  /** One record's messages: its collection and ID. Both empty for a whole module's messages. */
   coll: string;
   id: string;
   label: string;
   module: string;
+  /** For a whole module: its menu section (e.g. "sales"). */
+  section?: string;
 }
 
 interface MessagesContextType {
@@ -56,6 +62,8 @@ interface MessagesContextType {
   counts: { unread: number; approvals: number; pending: number; flagged: number; attention: number };
   /** For a record: how many messages are about it, and how many of them are unread. */
   forRecord: (coll: string, id: string) => { count: number; unread: number };
+  /** For a module (menu section): its messages and its records', and how many are unread. */
+  forSection: (section: string) => { count: number; unread: number };
   threadOf: (threadId: string) => Message[];
 
   compose: ComposePreset | null;
@@ -90,6 +98,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
   const isAdmin = !!user && !user.staff;
   const hasRecords = isAdmin || (!!user && (user.access === 'partial' || user.access === 'full'));
   const myAccess = user?.access || 'messages';
+  const myModules = user?.access === 'partial' ? (user.modules || []).join(',') : '';
   const me = useMemo(() => (user && uid ? { uid, name: user.name } : null), [user, uid]);
 
   const [messages, setMessages] = useState<Message[]>([]);
@@ -153,9 +162,9 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     return subscribeOwnProfile(uid, (p) => {
       if (!p || !p.active) signOut('This login has been switched off by the administrator / یہ لاگ اِن ایڈمن نے بند کر دیا ہے');
       // A new access level takes effect on a fresh sign-in, so the screens match what the database allows.
-      else if (p.access !== myAccess) signOut('Your access has been changed by the administrator — please sign in again / آپ کی رسائی تبدیل کر دی گئی ہے، دوبارہ سائن اِن کریں');
+      else if (p.access !== myAccess || (p.access === 'partial' && p.modules.join(',') !== myModules)) signOut('Your access has been changed by the administrator — please sign in again / آپ کی رسائی تبدیل کر دی گئی ہے، دوبارہ سائن اِن کریں');
     });
-  }, [isStaff, uid, signOut, myAccess]);
+  }, [isStaff, uid, signOut, myAccess, myModules]);
 
   const memberMap = useMemo(() => new Map(members.map((m) => [m.uid, m])), [members]);
   const memberOf = useCallback((u: string) => memberMap.get(u), [memberMap]);
@@ -200,6 +209,21 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     return idx;
   }, [messages, mine, isAdmin, uid]);
   const forRecord = useCallback((coll: string, id: string) => recordIndex.get(`${coll}:${id}`) || { count: 0, unread: 0 }, [recordIndex]);
+
+  const sectionIndex = useMemo(() => {
+    const idx = new Map<string, { count: number; unread: number }>();
+    for (const m of isAdmin ? messages : mine) {
+      const sec = m.section || (m.recordColl ? sectionOfColl(m.recordColl) : '');
+      if (!sec) continue;
+      const cur = idx.get(sec) || { count: 0, unread: 0 };
+      cur.count++;
+      const s = m.state[uid] || {};
+      if (m.participants.includes(uid) && m.fromUid !== uid && !s.read) cur.unread++;
+      idx.set(sec, cur);
+    }
+    return idx;
+  }, [messages, mine, isAdmin, uid]);
+  const forSection = useCallback((section: string) => sectionIndex.get(section) || { count: 0, unread: 0 }, [sectionIndex]);
 
   const threads = useMemo(() => {
     const t = new Map<string, Message[]>();
@@ -293,6 +317,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
       isInbox,
       counts,
       forRecord,
+      forSection,
       threadOf,
       openCompose,
       closeCompose,
@@ -304,7 +329,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
       mark,
       settle,
     }),
-    [ready, error, me, isAdmin, hasRecords, members, memberOf, nameOf, messages, mine, stateOf, isInbox, counts, forRecord, threadOf, openCompose, closeCompose, openThread, closeThread, openMessage, clearFocus, send, mark, settle]
+    [ready, error, me, isAdmin, hasRecords, members, memberOf, nameOf, messages, mine, stateOf, isInbox, counts, forRecord, forSection, threadOf, openCompose, closeCompose, openThread, closeThread, openMessage, clearFocus, send, mark, settle]
   );
   // Opening a window (compose, a record's messages) redraws only what shows windows, not every
   // record row with a message button.
