@@ -722,8 +722,8 @@ const Row = React.memo(function Row({
         )}
       </span>
       <span className="mx-c-mod">{m.module || (m.kind === 'approval' ? 'Approval' : m.kind === 'action' ? 'Action' : 'General')}</span>
-      <span className="mx-c-subj">
-        {m.subject || '(no subject)'}
+      <span className="mx-c-subj" title={m.subject}>
+        <span className="mx-c-subj-t">{m.subject || '(no subject)'}</span>
         {replies > 0 && <span className="mx-row-n" title={`${replies + 1} messages in this conversation`}>{replies + 1}</span>}
       </span>
       <span className="mx-c-from">

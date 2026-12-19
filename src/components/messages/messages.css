@@ -741,3 +741,4 @@ body.mx-resizing, body.mx-resizing * { cursor: col-resize !important; user-selec
 .mx-drawer-new.replying textarea { border-color: var(--brand-2); }
 /* Small text buttons in Messages carry no arrow. */
 .mx-drawer .link::after, .mx-cc-on::after, .mx-cmt .link::after, .mx-mods-bar .link::after, .mx-reopen::after, .mx-dopen::after { content: none; }
+.mx-c-subj-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
