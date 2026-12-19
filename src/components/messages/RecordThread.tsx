@@ -2,9 +2,9 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMessages } from '../../context/MessagesContext';
-import { flagOf, KINDS, validateSend, type MsgKind } from '../../lib/messages';
+import { flagOf, KINDS, validateSend, type Message, type MsgKind } from '../../lib/messages';
 import { kindOf, sectionOfColl } from '../../lib/record-links';
-import { dayGroup, MessageCard, MIcon, PeoplePicker } from './parts';
+import { Avatar, dayGroup, FlagPicker, MIcon, PeoplePicker, StatusTag } from './parts';
 
 /** Everything said about one record — or about a whole module — newest first, with a box to add
     to it. Slides in from the right; it can be widened by its edge, or opened full screen. */
@@ -33,7 +33,7 @@ const store = (k: string, v: string) => {
 };
 
 function Drawer({ onClose }: { onClose: () => void }) {
-  const { thread, messages, mine, isAdmin, me, members, send, mark, openMessage } = useMessages();
+  const { thread, messages, mine, isAdmin, me, members, send, mark, openMessage, nameOf, settle } = useMessages();
   const t = thread!;
   // A module's messages (e.g. everything about Sales), or one record's.
   const moduleMode = !t.coll && !!t.section;
@@ -53,6 +53,31 @@ function Drawer({ onClose }: { onClose: () => void }) {
   const [big, setBig] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem(BIG_KEY) === '1');
   const [width, setWidth] = useState(() => (typeof window !== 'undefined' ? readNum(WIDTH_KEY, 560) : 560));
   const panel = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLTextAreaElement | null>(null);
+  // Answering one comment: the box at the top becomes a reply to it (in its conversation).
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const startReply = (m: Message, all = false) => {
+    const others = (list: string[]) => list.filter((u) => u !== uid && members.some((p) => p.uid === u && p.active));
+    const toList = m.fromUid === uid ? m.toUids : [m.fromUid, ...(all ? m.toUids : [])];
+    setReplyTo(m);
+    setTo(Array.from(new Set(others(toList))));
+    const ccList = all ? others(m.ccUids) : [];
+    setCc(ccList);
+    setShowCc(ccList.length > 0);
+    setKind('info');
+    setSubject('');
+    setErrors({});
+    setTimeout(() => {
+      bodyRef.current?.focus();
+      bodyRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 30);
+  };
+  const cancelReply = () => {
+    setReplyTo(null);
+    setTo([]);
+    setCc([]);
+    setShowCc(false);
+  };
 
   const toggleBig = () =>
     setBig((b) => {
@@ -165,7 +190,14 @@ function Drawer({ onClose }: { onClose: () => void }) {
       kind,
       record: moduleMode ? null : { coll: t.coll, id: t.id, label: t.label, module: t.module },
       about: moduleMode ? { section: t.section as string, module: t.module } : null,
+      replyTo,
     };
+    // A reply keeps its conversation's subject (Re: …) and what it is about.
+    if (replyTo) {
+      input.subject = subject.trim();
+      if (replyTo.recordKey) input.record = { coll: replyTo.recordColl as string, id: replyTo.recordId as string, label: replyTo.recordLabel, module: replyTo.module };
+      else input.record = null;
+    }
     const e = validateSend(input, me.uid);
     setErrors(e);
     if (Object.keys(e).length) return;
@@ -176,6 +208,7 @@ function Drawer({ onClose }: { onClose: () => void }) {
       setSubject('');
       setKind('info');
       setNewest(true);
+      if (replyTo) cancelReply();
     } catch (err: any) {
       setErrors({ _form: String(err && err.message ? err.message : err) });
     } finally {
@@ -220,7 +253,18 @@ function Drawer({ onClose }: { onClose: () => void }) {
         </header>
 
         <div className="mx-drawer-cols">
-          <div className="mx-drawer-new">
+          <div className={`mx-drawer-new ${replyTo ? 'replying' : ''}`}>
+            {replyTo && (
+              <div className="mx-replying">
+                <MIcon name="reply" size={14} />
+                <span>
+                  Replying to <b>{replyTo.fromUid === uid ? 'your message' : replyTo.fromName}</b> — {replyTo.subject || 'no subject'}
+                </span>
+                <button type="button" className="link" onClick={cancelReply}>
+                  Cancel
+                </button>
+              </div>
+            )}
             <div className="mx-drawer-to">
               <PeoplePicker value={to} onChange={(v) => { setTo(v); setErrors((x) => ({ ...x, to: '' })); }} people={people} placeholder="Send to… (type a name)" invalid={!!errors.to} />
               {!showCc && (
@@ -231,6 +275,7 @@ function Drawer({ onClose }: { onClose: () => void }) {
             </div>
             {errors.to && <div className="mx-err">{errors.to}</div>}
             {showCc && <PeoplePicker value={cc} onChange={setCc} people={people.filter((p) => !to.includes(p.uid))} placeholder="Cc — who should also see it…" />}
+            {!replyTo && (
             <input
               className="mx-input"
               value={subject}
@@ -239,7 +284,9 @@ function Drawer({ onClose }: { onClose: () => void }) {
               placeholder={`Subject (optional) — ${moduleMode ? t.label : `${t.module} ${t.label}`}`}
               aria-label="Subject"
             />
+            )}
             <textarea
+              ref={bodyRef}
               value={body}
               onChange={(e) => { setBody(e.target.value); setErrors((x) => ({ ...x, body: '' })); }}
               placeholder={moduleMode ? `Write about ${t.module.toLowerCase()}…  (double-click for full screen)` : `Write about ${t.module.toLowerCase()} ${t.id}…  (double-click for full screen)`}
@@ -257,6 +304,7 @@ function Drawer({ onClose }: { onClose: () => void }) {
             {errors.body && <div className="mx-err">{errors.body}</div>}
             {errors._form && <div className="mx-err">{errors._form}</div>}
             <div className="mx-drawer-send">
+              {!replyTo && (
               <div className="seg" role="group" aria-label="Type of message">
                 {KINDS.map((k) => (
                   <button key={k.id} type="button" aria-pressed={kind === k.id} title={k.hint} onClick={() => setKind(k.id)}>
@@ -264,9 +312,10 @@ function Drawer({ onClose }: { onClose: () => void }) {
                   </button>
                 ))}
               </div>
+              )}
               <span className="spacer" />
               <button type="button" className="btn pri sm" onClick={submit} disabled={sending} title="Send (Ctrl + Enter)">
-                {sending ? <span className="mx-spin" /> : <MIcon name="send" size={13} />} Send
+                {sending ? <span className="mx-spin" /> : <MIcon name="send" size={13} />} {replyTo ? 'Send reply' : 'Send'}
               </button>
             </div>
           </div>
@@ -310,21 +359,18 @@ function Drawer({ onClose }: { onClose: () => void }) {
                   <div key={g.key} className="mx-dgroup">
                     <div className="mx-dgroup-h">Date: {g.key}</div>
                     {g.items.map((m) => (
-                      <div key={m.id} className="mx-dcard">
-                        {moduleMode && m.recordLabel && (
-                          <div className="mx-dcard-rec">
-                            <MIcon name="link" size={12} /> <b>{kindOf(m.recordColl)?.module || m.module}</b> {m.recordLabel}
-                          </div>
-                        )}
-                        <MessageCard
-                          m={m}
-                          compact
-                          onFlag={m.participants.includes(uid) ? (f) => mark([m.id], { flag: f }, f ? `Flagged ${flagOf(f)?.label}` : 'Flag cleared') : undefined}
-                        />
-                        <button type="button" className="link mx-dopen" onClick={() => openMessage(m.id)}>
-                          Open conversation &amp; reply →
-                        </button>
-                      </div>
+                      <Comment
+                        key={m.id}
+                        m={m}
+                        uid={uid}
+                        moduleMode={moduleMode}
+                        active={replyTo?.id === m.id}
+                        nameOf={nameOf}
+                        onReply={(all) => startReply(m, all)}
+                        onFlag={m.participants.includes(uid) ? (f) => mark([m.id], { flag: f }, f ? `Flagged ${flagOf(f)?.label}` : 'Flag cleared') : undefined}
+                        onOpen={() => openMessage(m.id)}
+                        settle={settle}
+                      />
                     ))}
                   </div>
                 ))
@@ -334,5 +380,139 @@ function Drawer({ onClose }: { onClose: () => void }) {
         </div>
       </aside>
     </div>
+  );
+}
+
+/* ------------------------------ one comment, as in the ERP's comment box ------------------------------ */
+
+const stamp = (d: Date) => {
+  const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}-${M[d.getMonth()]}-${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
+
+function Comment({
+  m,
+  uid,
+  moduleMode,
+  active,
+  nameOf,
+  onReply,
+  onFlag,
+  onOpen,
+  settle,
+}: {
+  m: Message;
+  uid: string;
+  moduleMode: boolean;
+  active: boolean;
+  nameOf: (u: string, m?: Message) => string;
+  onReply: (all: boolean) => void;
+  onFlag?: (f: any) => void;
+  onOpen: () => void;
+  settle: (m: Message, status: any, note?: string) => Promise<boolean>;
+}) {
+  const s = m.state[uid] || {};
+  const part = m.participants.includes(uid);
+  const unread = part && m.fromUid !== uid && !s.read;
+  const waiting = m.toUids.includes(uid) && ((m.kind === 'approval' && m.status === 'Pending approval') || (m.kind === 'action' && m.status === 'Open'));
+  return (
+    <article
+      className={`mx-cmt ${active ? 'active' : ''} ${unread ? 'unread' : ''}`}
+      onDoubleClick={(e) => {
+        if ((e.target as HTMLElement).closest('button, a, input, select')) return;
+        if (part) onReply(false);
+      }}
+      title={part ? 'Double-click to reply' : undefined}
+    >
+      <div className="mx-cmt-side">
+        <Avatar uid={m.fromUid} name={m.fromName} size={64} square />
+        {part && (
+          <button type="button" className="btn sm mx-cmt-reply" onClick={() => onReply(false)}>
+            <MIcon name="reply" size={12} /> Reply
+          </button>
+        )}
+        {part && m.participants.length > 2 && (
+          <button type="button" className="link mx-cmt-all" onClick={() => onReply(true)}>
+            Reply all
+          </button>
+        )}
+      </div>
+      <div className="mx-cmt-main">
+        <div className="mx-cmt-top">
+          <b className="mx-cmt-name">{m.fromUid === uid ? 'You' : m.fromName}</b>
+          <span className="spacer" />
+          <time dateTime={m.createdAt.toISOString()}>{stamp(m.createdAt)}</time>
+        </div>
+        {moduleMode && m.recordLabel && (
+          <div className="mx-cmt-rec">
+            <MIcon name="link" size={12} /> {m.recordLabel}
+          </div>
+        )}
+        <div className="mx-cmt-facts">
+          <span>
+            <i>Category:</i> {m.kind === 'approval' ? 'Approval request' : m.kind === 'action' ? 'Action needed' : 'Message'} <StatusTag m={m} />
+          </span>
+          <span>
+            <i>Assignee:</i> {m.kind === 'info' ? '—' : m.toUids.map((u) => nameOf(u, m)).join(', ')}
+          </span>
+        </div>
+        <div className="mx-cmt-subj">
+          <i>Subject:</i> {m.subject || '—'}
+        </div>
+        {m.body && <div className="mx-cmt-body">{m.body}</div>}
+        {m.attachments.length > 0 && (
+          <div className="mx-cmt-atts">
+            {m.attachments.map((a, i) => (
+              <a key={a.url + i} href={a.url} target="_blank" rel="noopener noreferrer">
+                <MIcon name="clip" size={12} /> {a.name}
+              </a>
+            ))}
+          </div>
+        )}
+        {m.statusBy && (m.status === 'Approved' || m.status === 'Rejected' || m.status === 'Done') && (
+          <div className={`mx-verdict ${m.status === 'Rejected' ? 'bad' : 'ok'}`}>
+            <MIcon name={m.status === 'Rejected' ? 'reject' : 'approve'} size={14} />
+            <span>
+              <b>{m.status}</b> by {m.statusBy === uid ? 'you' : m.statusByName}
+              {m.statusNote && <q>{m.statusNote}</q>}
+            </span>
+          </div>
+        )}
+        <div className="mx-cmt-foot">
+          <div className="mx-cmt-tags">
+            <span>
+              <i>Tagged:</i> <b>{m.toUids.map((u) => nameOf(u, m)).join(', ') || '—'}</b>
+            </span>
+            {m.ccUids.length > 0 && (
+              <span>
+                <i>CC:</i> <b>{m.ccUids.map((u) => nameOf(u, m)).join(', ')}</b>
+              </span>
+            )}
+          </div>
+          <div className="mx-cmt-acts">
+            {waiting && m.kind === 'approval' && (
+              <>
+                <button type="button" className="btn sm mx-ok" onClick={() => settle(m, 'Approved')}>
+                  Approve
+                </button>
+                <button type="button" className="btn sm bad" onClick={() => settle(m, 'Rejected')}>
+                  Reject
+                </button>
+              </>
+            )}
+            {waiting && m.kind === 'action' && (
+              <button type="button" className="btn sm mx-ok" onClick={() => settle(m, 'Done')}>
+                Mark done
+              </button>
+            )}
+            {onFlag && <FlagPicker value={s.flag} onPick={onFlag} />}
+            <button type="button" className="btn sm gh" onClick={onOpen} title="Open the whole conversation in Messages">
+              Open
+            </button>
+          </div>
+        </div>
+      </div>
+    </article>
   );
 }

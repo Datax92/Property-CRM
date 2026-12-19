@@ -7,7 +7,7 @@ import { PageShell } from '../Shared';
 import { PAGE_META } from '../../lib/constants';
 import { flagOf, type FlagId, type Message } from '../../lib/messages';
 import { findRecord, kindOf } from '../../lib/record-links';
-import { Avatar, dayGroup, FlagMark, FlagPicker, listTime, MessageCard, MIcon, StatusTag } from './parts';
+import { Avatar, dayGroup, FlagMark, FlagPicker, fullTime, listTime, MessageCard, MIcon, StatusTag } from './parts';
 
 type Folder = 'inbox' | 'unread' | 'pending' | 'flagged' | 'approvals' | 'sent' | 'archived' | 'all';
 const FOLDERS: Folder[] = ['inbox', 'unread', 'pending', 'flagged', 'approvals', 'sent', 'archived', 'all'];
@@ -54,7 +54,7 @@ export function MessagesPage() {
   const [listW, setListW] = useState<number | null>(null);
   useEffect(() => {
     try {
-      const v = Number(window.localStorage.getItem('mx-list-w'));
+      const v = Number(window.localStorage.getItem('mx-list-w2'));
       if (v > 0) setListW(v);
     } catch {
       /* private browsing */
@@ -76,7 +76,7 @@ export function MessagesPage() {
       window.removeEventListener('pointerup', up);
       document.body.classList.remove('mx-resizing');
       try {
-        window.localStorage.setItem('mx-list-w', String(Math.round(w)));
+        window.localStorage.setItem('mx-list-w2', String(Math.round(w)));
       } catch {
         /* private browsing */
       }
@@ -88,7 +88,7 @@ export function MessagesPage() {
   const resetWidth = () => {
     setListW(null);
     try {
-      window.localStorage.removeItem('mx-list-w');
+      window.localStorage.removeItem('mx-list-w2');
     } catch {
       /* private browsing */
     }
@@ -489,6 +489,17 @@ export function MessagesPage() {
             </div>
           )}
 
+          <div className="mx-gh" aria-hidden="true">
+            <span />
+            <span>Flag</span>
+            <span>Module</span>
+            <span>Subject</span>
+            <span>{folder === 'sent' ? 'To' : 'From'}</span>
+            <span className="mx-c-rec">About</span>
+            <span className="mx-c-to">{folder === 'sent' ? 'Cc' : 'To'}</span>
+            <span className="mx-c-st">Status</span>
+            <span className="r">{folder === 'sent' ? 'Sent' : 'Received'}</span>
+          </div>
           <div className="mx-rows" ref={listRef}>
             {!ready ? (
               <div className="mx-skel" aria-label="Loading messages">
@@ -559,15 +570,32 @@ export function MessagesPage() {
             )}
           </div>
 
-          <div className="mx-foot">
-            <span>
-              {rows.length === base.length ? `${rows.length} message${rows.length === 1 ? '' : 's'}` : `${rows.length} of ${base.length} shown`}
-            </span>
-            {picked.length > 0 && <span>· {picked.length} ticked</span>}
-            <span className="spacer" />
-            <span className="mx-keys" title="Keyboard: ↑ ↓ or j k to move, r reply, a reply all, e archive, u unread">
-              ↑↓ move · r reply · e archive
-            </span>
+          <div className="mx-foot mx-actbar" role="toolbar" aria-label="Mark messages">
+            {(() => {
+              // The buttons act on the ticked messages, or on the open one when none is ticked.
+              const target = markable.length ? markable : selected && selected.participants.includes(uid) ? [selected.id] : [];
+              const n = target.length;
+              return (
+                <>
+                  <button type="button" className="btn sm" disabled={!n} onClick={() => mark(target, { read: true }, n === 1 ? 'Marked as read' : `${n} marked as read`)}>
+                    <MIcon name="read" size={13} /> Mark read
+                  </button>
+                  <button type="button" className="btn sm" disabled={!n} onClick={() => markUnread(target)}>
+                    <MIcon name="mail" size={13} /> Mark unread
+                  </button>
+                  <button type="button" className="btn sm" disabled={!n} onClick={() => mark(target, { pending: true }, n === 1 ? 'Marked as pending' : `${n} marked as pending`)}>
+                    <MIcon name="clock" size={13} /> Mark pending
+                  </button>
+                  <button type="button" className="btn sm" disabled={!n} onClick={() => mark(target, { pending: false }, n === 1 ? 'No longer pending' : `${n} no longer pending`)}>
+                    Unmark pending
+                  </button>
+                  <span className="spacer" />
+                  <span className="mx-counts">
+                    Count <b>{base.length}</b> · Selected <b>{picked.length || (selected ? 1 : 0)}</b> · Filtered <b>{rows.length}</b>
+                  </span>
+                </>
+              );
+            })()}
           </div>
         </section>
 
@@ -650,57 +678,66 @@ const Row = React.memo(function Row({
 }) {
   const s = m.state[uid] || {};
   const unread = m.participants.includes(uid) && m.fromUid !== uid && !s.read;
-  const who = sentView || m.fromUid === uid ? 'To: ' + m.toUids.map((u) => nameOf(u, m)).join(', ') : m.fromName;
-  const avatarUid = sentView || m.fromUid === uid ? m.toUids[0] || uid : m.fromUid;
-  const avatarName = sentView || m.fromUid === uid ? nameOf(m.toUids[0] || uid, m) : m.fromName;
+  const mineSent = sentView || m.fromUid === uid;
+  const fromCell = mineSent ? m.toUids.map((u) => nameOf(u, m)).join(', ') : m.fromName;
+  const toCell = mineSent ? m.ccUids.map((u) => nameOf(u, m)).join(', ') : [...m.toUids, ...m.ccUids].map((u) => nameOf(u, m)).join(', ');
+  const avatarUid = mineSent ? m.toUids[0] || uid : m.fromUid;
   return (
     <div
-      className={`mx-row-i ${unread ? 'unread' : ''} ${on ? 'on' : ''} ${picked ? 'picked' : ''}`}
+      className={`mx-row-i mx-grow-row ${unread ? 'unread' : ''} ${on ? 'on' : ''} ${picked ? 'picked' : ''}`}
       data-row={m.id}
-      style={{ animationDelay: `${Math.min(index, 12) * 22}ms` }}
+      style={{ animationDelay: `${Math.min(index, 12) * 18}ms` }}
       onClick={() => onOpen(m.id)}
       onDoubleClick={() => onOpenFull(m.id)}
-      title="Double-click to open full screen"
+      title="Double-click to open and reply"
       role="button"
       tabIndex={0}
       aria-current={on ? 'true' : undefined}
+      aria-label={`${unread ? 'Unread. ' : ''}${m.subject || 'No subject'} from ${m.fromName}`}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          onOpenFull(m.id);
+        } else if (e.key === ' ') {
           e.preventDefault();
           onOpen(m.id);
         }
       }}
     >
-      <input type="checkbox" checked={picked} onChange={() => onPick(m.id)} onClick={(e) => e.stopPropagation()} aria-label={`Tick ${m.subject}`} />
-      <span className="mx-unread-dot" aria-hidden="true" />
-      <Avatar uid={avatarUid} name={avatarName} size={38} />
-      <div className="mx-row-main">
-        <div className="mx-row-top">
-          <span className="mx-row-who">{who}</span>
-          {replies > 0 && <span className="mx-row-n" title={`${replies + 1} messages in this conversation`}>{replies + 1}</span>}
-          <span className="spacer" />
-          {m.attachments.length > 0 && (
-            <span className="mx-row-ic" title={`${m.attachments.length} attachment${m.attachments.length === 1 ? '' : 's'}`}>
-              <MIcon name="clip" size={12} />
-            </span>
-          )}
-          {s.pending && (
-            <span className="mx-row-ic pend" title="Pending">
-              <MIcon name="clock" size={12} />
-            </span>
-          )}
-          <FlagMark flag={s.flag} />
-          <time className="mx-row-t" dateTime={m.createdAt.toISOString()}>
-            {listTime(m.createdAt)}
-          </time>
-        </div>
-        <div className="mx-row-subj">{m.subject || '(no subject)'}</div>
-        <div className="mx-row-bot">
-          {m.module && <span className="mx-mod-chip">{m.module}</span>}
-          <StatusTag m={m} />
-          <span className="mx-row-snip">{m.body.replace(/\s+/g, ' ').slice(0, 140)}</span>
-        </div>
-      </div>
+      <span className="mx-c-pick">
+        <span className="mx-unread-dot" aria-hidden="true" />
+        <input type="checkbox" checked={picked} onChange={() => onPick(m.id)} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} aria-label={`Tick ${m.subject}`} />
+      </span>
+      <span className="mx-c-flag">
+        <FlagMark flag={s.flag} />
+        {s.pending && (
+          <span className="mx-row-ic pend" title="Pending">
+            <MIcon name="clock" size={12} />
+          </span>
+        )}
+        {m.attachments.length > 0 && (
+          <span className="mx-row-ic" title={`${m.attachments.length} attachment${m.attachments.length === 1 ? '' : 's'}`}>
+            <MIcon name="clip" size={12} />
+          </span>
+        )}
+      </span>
+      <span className="mx-c-mod">{m.module || (m.kind === 'approval' ? 'Approval' : m.kind === 'action' ? 'Action' : 'General')}</span>
+      <span className="mx-c-subj">
+        {m.subject || '(no subject)'}
+        {replies > 0 && <span className="mx-row-n" title={`${replies + 1} messages in this conversation`}>{replies + 1}</span>}
+      </span>
+      <span className="mx-c-from">
+        <Avatar uid={avatarUid} name={mineSent ? nameOf(avatarUid, m) : m.fromName} size={20} />
+        <span>{fromCell || '—'}</span>
+      </span>
+      <span className="mx-c-rec">{m.recordLabel || '—'}</span>
+      <span className="mx-c-to">{toCell || '—'}</span>
+      <span className="mx-c-st">
+        <StatusTag m={m} />
+      </span>
+      <time className="mx-c-t" dateTime={m.createdAt.toISOString()} title={m.createdAt.toLocaleString()}>
+        {listTime(m.createdAt)}
+      </time>
     </div>
   );
 });
@@ -732,7 +769,7 @@ function Reading({
   onSelect: (id: string) => void;
   settle: (m: Message, status: any, note?: string) => Promise<boolean>;
 }) {
-  const { me, stateOf, threadOf, mark, send, nameOf, members } = useMessages();
+  const { me, stateOf, threadOf, mark, send, nameOf, members, memberOf } = useMessages();
   // Replies go only to people who can still sign in.
   const reachable = (u: string) => members.some((p) => p.uid === u && p.active);
   const uid = me?.uid || '';
@@ -742,6 +779,10 @@ function Reading({
   const [showAll, setShowAll] = useState(false);
   const [draft, setDraft] = useState('');
   const draftRef = useRef<HTMLTextAreaElement | null>(null);
+  // Opened full screen (a double-click on the list): ready to reply straight away.
+  useEffect(() => {
+    if (full) setTimeout(() => draftRef.current?.focus({ preventScroll: true }), 60);
+  }, [full]);
   // The reply box grows with what is written, up to about half the pane.
   useEffect(() => {
     const el = draftRef.current;
@@ -759,7 +800,8 @@ function Reading({
   // The chosen message is brought into view inside a long conversation.
   useEffect(() => {
     const el = bodyRef.current?.querySelector(`[data-mid="${m.id}"]`) as HTMLElement | null;
-    if (el && thread.length > 1) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    // Only in a long conversation: otherwise the sender and the message's details stay in view at the top.
+    if (el && thread.length > 3) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [m.id, thread.length]);
 
   const root = thread[0] || m;
@@ -821,7 +863,6 @@ function Reading({
             >
               <MIcon name="clock" />
             </button>
-            <FlagPicker compact value={s.flag} onPick={(f) => mark([m.id], { flag: f }, f ? `Flagged ${flagOf(f)?.label}` : 'Flag cleared')} />
             {m.fromUid !== uid && (
               <button type="button" className="iconbtn" title="Mark as unread (u)" onClick={onUnread}>
                 <MIcon name="mail" />
@@ -835,24 +876,61 @@ function Reading({
       </div>
 
       <div className="mx-read-b" ref={bodyRef}>
-        <h2 className="mx-read-subj" onDoubleClick={onFull} title="Double-click for full screen">
-          {root.subject || '(no subject)'}
-        </h2>
-        <div className="mx-read-meta">
-          {m.module && <span className="mx-mod-chip">{m.module}</span>}
-          {m.recordLabel &&
-            (onOpenRecord && findRecord(m.recordColl || '', m.recordId || '') ? (
-              <button type="button" className="mx-rec link" onClick={onOpenRecord} title="Open the record">
-                <MIcon name="link" size={13} /> {m.recordLabel}
-              </button>
-            ) : (
-              <span className="mx-rec">
-                <MIcon name="link" size={13} /> {m.recordLabel}
-              </span>
-            ))}
-          {thread.length > 1 && <span className="mx-read-n">{thread.length} messages</span>}
-          {!part && <span className="tag mute">You are not part of this conversation</span>}
+        {/* The person and the facts of the message, as in the ERP's notification panel. */}
+        <div className="mx-notif" onDoubleClick={onFull} title={full ? undefined : 'Double-click for full screen'}>
+          <Avatar uid={m.fromUid} name={m.fromName} size={84} square />
+          <div className="mx-notif-who">
+            <b>{m.fromUid === uid ? 'You' : m.fromName}</b>
+            <span>{memberOf(m.fromUid)?.title || (memberOf(m.fromUid)?.staff === false ? 'Administrator' : '')}</span>
+            <h2 className="mx-read-subj">{root.subject || '(no subject)'}</h2>
+          </div>
         </div>
+        <dl className="mx-facts">
+          <dt>Flag</dt>
+          <dd>
+            {part ? (
+              <FlagPicker value={s.flag} onPick={(f) => mark([m.id], { flag: f }, f ? `Flagged ${flagOf(f)?.label}` : 'Flag cleared')} />
+            ) : (
+              <FlagMark flag={s.flag} />
+            )}
+          </dd>
+          <dt>Module</dt>
+          <dd>{m.module ? <span className="mx-mod-chip">{m.module}</span> : 'General'}</dd>
+          <dt>Stage</dt>
+          <dd>
+            {m.kind === 'info' ? 'Information' : <StatusTag m={m} />}
+            {m.statusByName && m.status !== 'Pending approval' && m.status !== 'Open' && <span className="mx-hint"> by {m.statusByName}</span>}
+          </dd>
+          <dt>Creation date</dt>
+          <dd>{fullTime(m.createdAt)}</dd>
+          <dt>To</dt>
+          <dd>
+            {m.toUids.map((u) => nameOf(u, m)).join(', ') || '—'}
+            {m.ccUids.length > 0 && <span className="mx-hint"> · Cc {m.ccUids.map((u) => nameOf(u, m)).join(', ')}</span>}
+          </dd>
+          {m.recordLabel && (
+            <>
+              <dt>Record</dt>
+              <dd>
+                {onOpenRecord && findRecord(m.recordColl || '', m.recordId || '') ? (
+                  <button type="button" className="mx-rec link" onClick={onOpenRecord} title="Open the record">
+                    <MIcon name="link" size={13} /> {m.recordLabel}
+                  </button>
+                ) : (
+                  <span className="mx-rec">
+                    <MIcon name="link" size={13} /> {m.recordLabel}
+                  </span>
+                )}
+              </dd>
+            </>
+          )}
+          <dt>Status</dt>
+          <dd>
+            {s.archived ? 'Archived' : s.pending ? 'Pending' : m.fromUid === uid ? 'Sent' : 'Received'}
+            {thread.length > 1 && <span className="mx-hint"> · {thread.length} messages in this conversation</span>}
+            {!part && <span className="tag mute" style={{ marginLeft: 6 }}>You are not part of this conversation</span>}
+          </dd>
+        </dl>
 
         {requests.map((r) => (
           <div key={r.id} className="mx-ask">
@@ -890,7 +968,17 @@ function Reading({
             </button>
           )}
           {visible.map((x) => (
-            <div key={x.id} onClick={() => x.id !== m.id && onSelect(x.id)} className={x.id !== m.id ? 'mx-pickable' : ''}>
+            <div
+              key={x.id}
+              onClick={() => x.id !== m.id && onSelect(x.id)}
+              onDoubleClick={(e) => {
+                // Double-click a message to answer it: the reply box below takes the cursor.
+                e.stopPropagation();
+                draftRef.current?.focus();
+              }}
+              title="Double-click to reply"
+              className={x.id !== m.id ? 'mx-pickable' : ''}
+            >
               <MessageCard
                 m={x}
                 focus={x.id === m.id && thread.length > 1}

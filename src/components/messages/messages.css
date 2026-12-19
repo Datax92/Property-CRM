@@ -632,3 +632,112 @@ body.mx-resizing, body.mx-resizing * { cursor: col-resize !important; user-selec
 @media print {
   .mx-grip, .mx-modbtn { display: none !important; }
 }
+
+/* =====================================================================
+   ERP-style inbox (client sample, Dec 2026): a grid of messages with
+   columns, a notification panel beside it, and a bar of marks below.
+   ===================================================================== */
+.mx-split { grid-template-columns: minmax(560px, 62%) 10px minmax(360px, 1fr); }
+.mx-list { container-type: inline-size; container-name: mxlist; }
+.mx-gh, .mx-grow-row {
+  display: grid; align-items: center; column-gap: 10px;
+  grid-template-columns: 34px 46px minmax(70px, 0.7fr) minmax(140px, 2fr) minmax(100px, 1fr) minmax(90px, 1fr) minmax(90px, 1fr) 128px 74px;
+}
+.mx-gh {
+  padding: 6px 12px 6px 8px; background: var(--paper-2); border-bottom: 1px solid var(--rule-2);
+  font-size: 11.5px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .03em;
+}
+.mx-gh .r, .mx-c-t { text-align: right; }
+.mx-row-i.mx-grow-row { padding: 6px 12px 6px 8px; min-height: 36px; font-size: 13px; animation-duration: .2s; }
+.mx-grow-row > span, .mx-grow-row > time { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mx-grow-row:nth-child(even of .mx-grow-row) { background: color-mix(in srgb, var(--card) 96%, var(--paper-2)); }
+.mx-grow-row.on { background: var(--brand-wash) !important; }
+.mx-grow-row.picked { background: var(--brand-wash); }
+.mx-c-pick { position: relative; display: flex; align-items: center; justify-content: center; }
+.mx-c-pick .mx-unread-dot { left: -4px; }
+.mx-c-flag { display: inline-flex; gap: 3px; align-items: center; }
+.mx-c-mod { color: var(--brand); font-weight: 600; font-size: 12.5px; }
+.mx-c-subj { color: var(--ink); display: flex; align-items: center; gap: 6px; }
+.mx-c-subj .mx-row-n { flex: 0 0 auto; }
+.mx-c-from { display: flex !important; align-items: center; gap: 6px; color: var(--ink-2); }
+.mx-c-from > span { overflow: hidden; text-overflow: ellipsis; }
+.mx-c-rec, .mx-c-to { color: var(--ink-3); font-size: 12.5px; }
+.mx-c-st .tag { font-size: 11px; padding: 0 7px; }
+.mx-c-t { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mx-grow-row.unread .mx-c-subj, .mx-grow-row.unread .mx-c-from { font-weight: 700; color: var(--ink); }
+.mx-grow-row.unread .mx-c-t { color: var(--brand-2); font-weight: 700; }
+.mx-group-h { padding: 5px 12px 5px 18px; background: color-mix(in srgb, var(--brand-wash) 70%, var(--paper-2)); color: var(--brand); }
+/* A narrower list drops the less needed columns. */
+@container mxlist (max-width: 900px) {
+  .mx-gh, .mx-grow-row { grid-template-columns: 34px 46px minmax(64px, .7fr) minmax(130px, 2.4fr) minmax(110px, 1fr) 128px 70px; }
+  .mx-c-rec, .mx-c-to { display: none !important; }
+}
+@container mxlist (max-width: 640px) {
+  .mx-gh, .mx-grow-row { grid-template-columns: 30px 40px minmax(120px, 2fr) minmax(90px, 1fr) 66px; }
+  .mx-c-rec, .mx-c-to, .mx-c-mod, .mx-c-st { display: none !important; }
+}
+
+/* The bar of marks under the list. */
+.mx-actbar { gap: 6px; padding: 6px 10px; flex-wrap: wrap; }
+.mx-actbar .btn { display: inline-flex; align-items: center; gap: 5px; height: 26px; font-size: 12px; background: var(--card); border: 1px solid var(--rule-2); }
+.mx-actbar .btn:hover:not(:disabled) { border-color: var(--brand-2); color: var(--brand-2); }
+.mx-counts { font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.mx-counts b { color: var(--ink); font-weight: 700; }
+
+/* The notification panel: the sender's photo and the facts of the message. */
+.mx-notif { display: flex; gap: 16px; align-items: flex-start; padding-bottom: 14px; border-bottom: 1px solid var(--rule); margin-bottom: 12px; cursor: default; }
+.mx-notif .mx-av { box-shadow: 0 0 0 1px var(--rule-2), 0 2px 6px rgba(0,0,0,.1); }
+.mx-notif-who { display: flex; flex-direction: column; min-width: 0; gap: 1px; padding-top: 4px; }
+.mx-notif-who > b { font-size: 16px; color: var(--brand-2); }
+.mx-notif-who > span { font-size: 12.5px; color: var(--ink-3); }
+.mx-notif-who .mx-read-subj { margin-top: 8px; font-size: 19px; }
+.mx-facts {
+  display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 0; margin: 0 0 16px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden;
+  font-size: 13px;
+}
+.mx-facts dt, .mx-facts dd { margin: 0; padding: 6px 10px; border-bottom: 1px solid var(--rule); display: flex; align-items: center; gap: 4px; min-height: 34px; }
+.mx-facts dt { background: var(--paper-2); color: var(--ink-2); font-weight: 600; font-size: 12px; }
+.mx-facts dd { background: var(--card); color: var(--ink); flex-wrap: wrap; }
+.mx-facts dt:nth-last-of-type(1), .mx-facts dd:nth-last-of-type(1) { border-bottom: 0; }
+.mx-facts .mx-flagpick .btn { height: 24px; font-size: 12px; }
+.mx-pane.full .mx-notif, .mx-pane.full .mx-facts { max-width: 980px; }
+
+/* ---------- comments in a record's or module's panel (ERP comment box) ---------- */
+.mx-cmt {
+  display: flex; gap: 12px; padding: 12px; margin-bottom: 10px; background: var(--card);
+  border: 1px solid var(--rule-2); border-radius: 6px; transition: border-color .15s, box-shadow .15s; animation: o-rise .25s var(--ease) both;
+}
+.mx-cmt:hover { border-color: var(--brand-edge); }
+.mx-cmt.unread { border-left: 3px solid var(--brand-2); }
+.mx-cmt.active { border-color: var(--brand-2); box-shadow: 0 0 0 3px var(--brand-wash); }
+.mx-cmt-side { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 0 0 72px; }
+.mx-cmt-reply { display: inline-flex; align-items: center; gap: 4px; height: 24px; font-size: 12px; padding: 0 8px; border: 1px solid var(--rule-2); background: var(--card); }
+.mx-cmt-reply:hover { border-color: var(--brand-2); color: var(--brand-2); }
+.mx-cmt-all { font-size: 11.5px; color: var(--brand-2); }
+.mx-cmt-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mx-cmt-top { display: flex; align-items: baseline; gap: 8px; }
+.mx-cmt-name { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
+.mx-cmt-top time { color: var(--brand-2); font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mx-cmt-rec { font-size: 12px; color: var(--ink-2); display: flex; gap: 4px; align-items: center; }
+.mx-cmt-facts { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); }
+.mx-cmt i { font-style: normal; color: var(--ink-3); }
+.mx-cmt-subj { font-size: 13px; font-weight: 600; color: var(--brand); }
+.mx-cmt-subj i { color: var(--brand-2); }
+.mx-cmt-body { font-size: 14px; line-height: 1.65; color: var(--ink); white-space: pre-wrap; word-break: break-word; margin-top: 4px; }
+.mx-cmt-atts { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+.mx-cmt-atts a { display: inline-flex; gap: 4px; align-items: center; color: var(--brand-2); }
+.mx-cmt-foot { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--rule); }
+.mx-cmt-tags { display: flex; flex-direction: column; gap: 1px; font-size: 12px; flex: 1 1 auto; min-width: 0; }
+.mx-cmt-tags b { color: var(--brand-2); font-weight: 600; }
+.mx-cmt-acts { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.mx-cmt-acts .btn { height: 26px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+.mx-cmt-acts .mx-pop { right: 0; left: auto; }
+.mx-replying {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 4px; font-size: 12.5px;
+  background: var(--brand-wash); color: var(--brand); border: 1px solid var(--brand-edge);
+}
+.mx-replying span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-replying .link { color: var(--bad); font-weight: 600; }
+.mx-drawer-new.replying textarea { border-color: var(--brand-2); }
+/* Small text buttons in Messages carry no arrow. */
+.mx-drawer .link::after, .mx-cc-on::after, .mx-cmt .link::after, .mx-mods-bar .link::after, .mx-reopen::after, .mx-dopen::after { content: none; }
