@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMessages } from '../../context/MessagesContext';
-import { flagOf, KINDS, validateSend, type Message, type MsgKind } from '../../lib/messages';
+import { FLAGS, flagOf, KINDS, validateSend, type Message, type MsgKind } from '../../lib/messages';
 import { kindOf, sectionOfColl } from '../../lib/record-links';
 import { Avatar, dayGroup, FlagPicker, MIcon, PeoplePicker, StatusTag } from './parts';
 
@@ -51,15 +51,20 @@ function Drawer({ onClose }: { onClose: () => void }) {
   const [sending, setSending] = useState(false);
   const [closing, setClosing] = useState(false);
   const [big, setBig] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem(BIG_KEY) === '1');
-  const [width, setWidth] = useState(() => (typeof window !== 'undefined' ? readNum(WIDTH_KEY, 560) : 560));
+  const [width, setWidth] = useState(() => (typeof window !== 'undefined' ? readNum(WIDTH_KEY, 470) : 470));
   const panel = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
   // Answering one comment: the box at the top becomes a reply to it (in its conversation).
   const [replyTo, setReplyTo] = useState<Message | null>(null);
+  // The box for writing opens below the comments (New comment, Reply, or a double-click).
+  const [composing, setComposing] = useState(false);
+  const [byDate, setByDate] = useState(true);
+  const [shut, setShut] = useState<string[]>([]);
   const startReply = (m: Message, all = false) => {
     const others = (list: string[]) => list.filter((u) => u !== uid && members.some((p) => p.uid === u && p.active));
     const toList = m.fromUid === uid ? m.toUids : [m.fromUid, ...(all ? m.toUids : [])];
     setReplyTo(m);
+    setComposing(true);
     setTo(Array.from(new Set(others(toList))));
     const ccList = all ? others(m.ccUids) : [];
     setCc(ccList);
@@ -73,6 +78,7 @@ function Drawer({ onClose }: { onClose: () => void }) {
     }, 30);
   };
   const cancelReply = () => {
+    setComposing(false);
     setReplyTo(null);
     setTo([]);
     setCc([]);
@@ -166,7 +172,7 @@ function Drawer({ onClose }: { onClose: () => void }) {
     const startW = width;
     let w = startW;
     const move = (ev: PointerEvent) => {
-      w = Math.max(380, Math.min(window.innerWidth - 40, startW + (startX - ev.clientX)));
+      w = Math.max(380, Math.min(window.innerWidth - 40, startW + (ev.clientX - startX)));
       setWidth(w);
     };
     const up = () => {
@@ -208,7 +214,7 @@ function Drawer({ onClose }: { onClose: () => void }) {
       setSubject('');
       setKind('info');
       setNewest(true);
-      if (replyTo) cancelReply();
+      cancelReply();
     } catch (err: any) {
       setErrors({ _form: String(err && err.message ? err.message : err) });
     } finally {
@@ -216,149 +222,70 @@ function Drawer({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const titleOf = moduleMode ? `${t.module} — comments` : `${t.module} ${t.label}`;
+  const shown = byDate ? groups : [{ key: '', items: list }];
+
   return (
-    <div className={`mx-drawer-wrap ${closing ? 'closing' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div className={`mx-drawer-wrap erp-cwrap ${closing ? 'closing' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <aside
-        className={`mx-drawer ${big ? 'big' : ''}`}
+        className={`mx-drawer erp-cbox ${big ? 'big' : ''}`}
         style={big ? undefined : { width: `min(${width}px, 100%)` }}
         role="dialog"
         aria-modal="true"
-        aria-label={`Messages about ${t.label}`}
+        aria-label={`Comments about ${t.label}`}
         ref={panel}
         tabIndex={-1}
       >
-        {!big && <div className="mx-drawer-grip" onPointerDown={startResize} onDoubleClick={() => { setWidth(560); store(WIDTH_KEY, '560'); }} title="Drag to widen · double-click to reset" aria-hidden="true" />}
-        <header className="mx-drawer-h" onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && toggleBig()} title="Double-click for full screen">
-          <span className="mx-drawer-ic">
-            <MIcon name="chat" size={18} />
-          </span>
-          <div className="mx-drawer-t">
-            <h2>{moduleMode ? `${t.module} — messages` : 'Messages'}</h2>
-            <p>
-              {moduleMode ? (
-                <>Everything said about {t.module.toLowerCase()} and its records</>
-              ) : (
-                <>
-                  <b>{t.module}</b> · {t.label}
-                </>
-              )}
-            </p>
-          </div>
-          <button type="button" className="iconbtn" onClick={toggleBig} aria-label={big ? 'Smaller' : 'Full screen'} title={big ? 'Smaller' : 'Full screen'}>
-            <MIcon name={big ? 'shrink' : 'expand'} />
+        {!big && <div className="mx-drawer-grip erp-cgrip" onPointerDown={startResize} onDoubleClick={() => { setWidth(470); store(WIDTH_KEY, '470'); }} title="Drag to widen · double-click to reset" aria-hidden="true" />}
+        <header className="erp-ccap" onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && toggleBig()} title="Double-click for full screen">
+          <span className="erp-ccap-t">{titleOf}</span>
+          <button type="button" onClick={() => { setReplyTo(null); setTo([]); setCc([]); setComposing(true); setTimeout(() => bodyRef.current?.focus(), 30); }} title="New comment">
+            ✉+
           </button>
-          <button type="button" className="iconbtn" onClick={close} aria-label="Close">
-            <MIcon name="x" />
+          <button type="button" onClick={toggleBig} aria-label={big ? 'Smaller' : 'Full screen'} title={big ? 'Smaller' : 'Full screen'}>
+            {big ? '❐' : '□'}
+          </button>
+          <button type="button" className="erp-ccap-x" onClick={close} aria-label="Close" title="Close (Esc)">
+            ×
           </button>
         </header>
 
-        <div className="mx-drawer-cols">
-          <div className={`mx-drawer-new ${replyTo ? 'replying' : ''}`}>
-            {replyTo && (
-              <div className="mx-replying">
-                <MIcon name="reply" size={14} />
-                <span>
-                  Replying to <b>{replyTo.fromUid === uid ? 'your message' : replyTo.fromName}</b> — {replyTo.subject || 'no subject'}
-                </span>
-                <button type="button" className="link" onClick={cancelReply}>
-                  Cancel
-                </button>
-              </div>
-            )}
-            <div className="mx-drawer-to">
-              <PeoplePicker value={to} onChange={(v) => { setTo(v); setErrors((x) => ({ ...x, to: '' })); }} people={people} placeholder="Send to… (type a name)" invalid={!!errors.to} />
-              {!showCc && (
-                <button type="button" className="link mx-cc-on" onClick={() => setShowCc(true)}>
-                  Cc
-                </button>
-              )}
-            </div>
-            {errors.to && <div className="mx-err">{errors.to}</div>}
-            {showCc && <PeoplePicker value={cc} onChange={setCc} people={people.filter((p) => !to.includes(p.uid))} placeholder="Cc — who should also see it…" />}
-            {!replyTo && (
-            <input
-              className="mx-input"
-              value={subject}
-              maxLength={200}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder={`Subject (optional) — ${moduleMode ? t.label : `${t.module} ${t.label}`}`}
-              aria-label="Subject"
-            />
-            )}
-            <textarea
-              ref={bodyRef}
-              value={body}
-              onChange={(e) => { setBody(e.target.value); setErrors((x) => ({ ...x, body: '' })); }}
-              placeholder={moduleMode ? `Write about ${t.module.toLowerCase()}…  (double-click for full screen)` : `Write about ${t.module.toLowerCase()} ${t.id}…  (double-click for full screen)`}
-              rows={big ? 12 : 6}
-              aria-label="Message"
-              aria-invalid={!!errors.body}
-              onDoubleClick={() => !big && toggleBig()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                  e.preventDefault();
-                  submit();
-                }
-              }}
-            />
-            {errors.body && <div className="mx-err">{errors.body}</div>}
-            {errors._form && <div className="mx-err">{errors._form}</div>}
-            <div className="mx-drawer-send">
-              {!replyTo && (
-              <div className="seg" role="group" aria-label="Type of message">
-                {KINDS.map((k) => (
-                  <button key={k.id} type="button" aria-pressed={kind === k.id} title={k.hint} onClick={() => setKind(k.id)}>
-                    {k.id === 'info' ? 'Message' : k.id === 'action' ? 'Action' : 'Approval'}
-                  </button>
-                ))}
-              </div>
-              )}
-              <span className="spacer" />
-              <button type="button" className="btn pri sm" onClick={submit} disabled={sending} title="Send (Ctrl + Enter)">
-                {sending ? <span className="mx-spin" /> : <MIcon name="send" size={13} />} {replyTo ? 'Send reply' : 'Send'}
+        <div className="erp-csearch">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Comment Box" aria-label="Search comments" />
+        </div>
+        <div className="erp-csort">
+          <label className="erp-csort-by">
+            <select value={byDate ? 'date' : 'none'} onChange={(e) => setByDate(e.target.value === 'date')} aria-label="Group">
+              <option value="date">By Date</option>
+              <option value="none">No grouping</option>
+            </select>
+          </label>
+          <button type="button" onClick={() => setNewest((n) => !n)} title="Change the order">
+            {newest ? 'Newest' : 'Oldest'} <b>{newest ? '⬇' : '⬆'}</b>
+          </button>
+        </div>
+
+        <div className="erp-clist mx-drawer-b">
+          {list.length === 0 ? (
+            <div className="erp-cempty">
+              {q ? 'Nothing matches.' : moduleMode ? `No comments about ${t.module.toLowerCase()} yet.` : 'No comments on this record yet.'}
+              <br />
+              <button type="button" className="erp-cbtn" onClick={() => { setComposing(true); setTimeout(() => bodyRef.current?.focus(), 30); }}>
+                ✉ Write the first comment
               </button>
             </div>
-          </div>
-
-          <div className="mx-drawer-list">
-            <div className="mx-drawer-bar">
-              <div className="mx-search">
-                <MIcon name="search" size={13} />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search comments…" aria-label="Search comments" />
-                {q && (
-                  <button type="button" aria-label="Clear search" onClick={() => setQ('')}>
-                    <MIcon name="x" size={11} />
-                  </button>
-                )}
-              </div>
-              <span className="mx-drawer-n">
-                {q ? `${list.length} of ${all.length}` : `${all.length} message${all.length === 1 ? '' : 's'}`}
-              </span>
-              <button type="button" className="link" onClick={() => setNewest((n) => !n)}>
-                {newest ? 'Newest ↓' : 'Oldest ↑'}
-              </button>
-            </div>
-
-            <div className="mx-drawer-b">
-              {list.length === 0 ? (
-                <div className="mx-empty">
-                  <span className="mx-empty-ic">
-                    <MIcon name="chat" size={24} />
-                  </span>
-                  <h3>{q ? 'Nothing matches' : 'Nothing said about this yet'}</h3>
-                  <p>
-                    {q
-                      ? 'Try other words.'
-                      : moduleMode
-                      ? `Messages about ${t.module.toLowerCase()} and its records are gathered here.`
-                      : 'Messages written here stay with the record, so anyone who opens it later sees the whole story.'}
-                  </p>
-                </div>
-              ) : (
-                groups.map((g) => (
-                  <div key={g.key} className="mx-dgroup">
-                    <div className="mx-dgroup-h">Date: {g.key}</div>
-                    {g.items.map((m) => (
+          ) : (
+            shown.map((g) => {
+              const off = shut.includes(g.key);
+              return (
+                <div key={g.key || 'all'} className="erp-cgroup">
+                  {g.key && (
+                    <button type="button" className="erp-cgroup-h" onClick={() => setShut((x) => (off ? x.filter((k) => k !== g.key) : [...x, g.key]))} aria-expanded={!off}>
+                      <span className="erp-pm">{off ? '+' : '−'}</span> Date: {g.key}
+                    </button>
+                  )}
+                  {!off &&
+                    g.items.map((m) => (
                       <Comment
                         key={m.id}
                         m={m}
@@ -372,12 +299,81 @@ function Drawer({ onClose }: { onClose: () => void }) {
                         settle={settle}
                       />
                     ))}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+                </div>
+              );
+            })
+          )}
         </div>
+
+        {composing ? (
+          <div className={`erp-cnew ${replyTo ? 'replying' : ''}`}>
+            <div className="erp-cnew-h">
+              <span>
+                {replyTo ? (
+                  <>
+                    Reply to <b>{replyTo.fromUid === uid ? 'your comment' : replyTo.fromName}</b> — {replyTo.subject || 'no subject'}
+                  </>
+                ) : (
+                  <>New comment</>
+                )}
+              </span>
+              <button type="button" onClick={cancelReply} aria-label="Close the comment box">
+                ×
+              </button>
+            </div>
+            <div className="erp-cnew-row">
+              <label>To :</label>
+              <PeoplePicker value={to} onChange={(v) => { setTo(v); setErrors((x) => ({ ...x, to: '' })); }} people={people} placeholder="Tag people… (type a name)" invalid={!!errors.to} />
+            </div>
+            {errors.to && <div className="mx-err">{errors.to}</div>}
+            <div className="erp-cnew-row">
+              <label>CC :</label>
+              <PeoplePicker value={cc} onChange={(v) => { setCc(v); setShowCc(true); }} people={people.filter((p) => !to.includes(p.uid))} placeholder="Who should also see it…" />
+            </div>
+            {!replyTo && (
+              <>
+                <div className="erp-cnew-row">
+                  <label>Subject :</label>
+                  <input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} placeholder={moduleMode ? t.label : `${t.module} ${t.label}`} aria-label="Subject" />
+                </div>
+                <div className="erp-cnew-row">
+                  <label>Category :</label>
+                  <select value={kind} onChange={(e) => setKind(e.target.value as MsgKind)} aria-label="Category">
+                    {KINDS.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.id === 'info' ? 'Message' : k.id === 'action' ? 'Action needed' : 'Approval request'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+            <textarea
+              ref={bodyRef}
+              value={body}
+              onChange={(e) => { setBody(e.target.value); setErrors((x) => ({ ...x, body: '' })); }}
+              placeholder="Write your comment…"
+              rows={big ? 10 : 5}
+              aria-label="Comment"
+              aria-invalid={!!errors.body}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+            />
+            {errors.body && <div className="mx-err">{errors.body}</div>}
+            {errors._form && <div className="mx-err">{errors._form}</div>}
+            <button type="button" className="erp-csend" onClick={submit} disabled={sending} title="Send (Ctrl + Enter)">
+              {sending ? 'Sending…' : replyTo ? '✉ Send Reply' : '✉ Send Comment'}
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="erp-cnew-open" onClick={() => { setComposing(true); setTimeout(() => bodyRef.current?.focus(), 30); }}>
+            ✉ New comment…
+          </button>
+        )}
       </aside>
     </div>
   );
@@ -416,102 +412,125 @@ function Comment({
   const part = m.participants.includes(uid);
   const unread = part && m.fromUid !== uid && !s.read;
   const waiting = m.toUids.includes(uid) && ((m.kind === 'approval' && m.status === 'Pending approval') || (m.kind === 'action' && m.status === 'Open'));
+  const [flagOpen, setFlagOpen] = useState(false);
+  const dotted = (u: string) => nameOf(u, m).trim().replace(/\s+/g, '.');
+  const nameParts = (m.fromUid === uid ? m.fromName : m.fromName).trim().split(/\s+/);
   return (
     <article
-      className={`mx-cmt ${active ? 'active' : ''} ${unread ? 'unread' : ''}`}
+      className={`erp-cmt ${active ? 'active' : ''} ${unread ? 'unread' : ''}`}
       onDoubleClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a, input, select')) return;
         if (part) onReply(false);
       }}
       title={part ? 'Double-click to reply' : undefined}
     >
-      <div className="mx-cmt-side">
-        <Avatar uid={m.fromUid} name={m.fromName} size={64} square />
-        {part && (
-          <button type="button" className="btn sm mx-cmt-reply" onClick={() => onReply(false)}>
-            <MIcon name="reply" size={12} /> Reply
-          </button>
-        )}
-        {part && m.participants.length > 2 && (
-          <button type="button" className="link mx-cmt-all" onClick={() => onReply(true)}>
-            Reply all
-          </button>
+      <div className="erp-cmt-top">
+        <div className="erp-cmt-side">
+          <span className="erp-cmt-photo">
+            <Avatar uid={m.fromUid} name={m.fromName} size={78} square />
+          </span>
+          {part && (
+            <button type="button" className="erp-cmt-reply" onClick={() => onReply(false)} onContextMenu={(e) => { e.preventDefault(); onReply(true); }} title="Reply (right-click: reply to all)">
+              <span className="erp-cmt-chev">⌄</span> Reply
+            </button>
+          )}
+        </div>
+        <div className="erp-cmt-name">
+          {nameParts.map((w, i) => (
+            <u key={i}>{w}</u>
+          ))}
+        </div>
+        <button type="button" className="erp-cmt-env" onClick={onOpen} title="Open the whole conversation in Messages" aria-label="Open in Messages">
+          <svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true">
+            <rect x="1" y="2" width="18" height="12" rx="1" fill="#6F86A8" />
+            <path d="M1.5 2.8L10 9l8.5-6.2" fill="none" stroke="#DDE6F2" strokeWidth="1.4" />
+          </svg>
+        </button>
+        <time className="erp-cmt-time" dateTime={m.createdAt.toISOString()}>
+          {stamp(m.createdAt)}
+        </time>
+      </div>
+      {moduleMode && m.recordLabel && <div className="erp-cmt-rec">{m.recordLabel}</div>}
+      <div className="erp-cmt-ca">
+        <span>
+          <i>Category :</i> {m.kind === 'approval' ? 'Approval request' : m.kind === 'action' ? 'Action needed' : ''} {m.kind !== 'info' && <StatusTag m={m} />}
+        </span>
+        <span>
+          <i>Assignee :</i> {m.kind === 'info' ? '' : m.toUids.map((u) => nameOf(u, m)).join(', ')}
+        </span>
+      </div>
+      <div className="erp-cmt-subj">
+        <b>Subject :</b> {m.subject && !/^re:/i.test(m.subject) ? m.subject : m.subject ? m.subject : ''}
+      </div>
+      {m.body && <div className="erp-cmt-body">{m.body}</div>}
+      {m.attachments.length > 0 && (
+        <div className="erp-cmt-atts">
+          {m.attachments.map((a, i) => (
+            <a key={a.url + i} href={a.url} target="_blank" rel="noopener noreferrer">
+              📎 {a.name}
+            </a>
+          ))}
+        </div>
+      )}
+      {m.statusBy && (m.status === 'Approved' || m.status === 'Rejected' || m.status === 'Done') && (
+        <div className={`erp-cmt-verdict ${m.status === 'Rejected' ? 'bad' : 'ok'}`}>
+          {m.status} by {m.statusBy === uid ? 'you' : m.statusByName}
+          {m.statusNote ? ` — “${m.statusNote}”` : ''}
+        </div>
+      )}
+      <div className="erp-cmt-tags">
+        <div>
+          <i>Tagged :</i> <b>{m.toUids.map(dotted).join(', ')}</b>
+        </div>
+        {m.ccUids.length > 0 && (
+          <div>
+            <i className="erp-cc">CC :</i> <b>{m.ccUids.map(dotted).join(', ')}</b>
+          </div>
         )}
       </div>
-      <div className="mx-cmt-main">
-        <div className="mx-cmt-top">
-          <b className="mx-cmt-name">{m.fromUid === uid ? 'You' : m.fromName}</b>
-          <span className="spacer" />
-          <time dateTime={m.createdAt.toISOString()}>{stamp(m.createdAt)}</time>
-        </div>
-        {moduleMode && m.recordLabel && (
-          <div className="mx-cmt-rec">
-            <MIcon name="link" size={12} /> {m.recordLabel}
-          </div>
+      <div className="erp-cmt-foot">
+        {waiting && m.kind === 'approval' && (
+          <>
+            <button type="button" className="erp-cbtn ok" onClick={() => settle(m, 'Approved')}>
+              ✔ Approve
+            </button>
+            <button type="button" className="erp-cbtn no" onClick={() => settle(m, 'Rejected')}>
+              ⊘ Reject
+            </button>
+          </>
         )}
-        <div className="mx-cmt-facts">
-          <span>
-            <i>Category:</i> {m.kind === 'approval' ? 'Approval request' : m.kind === 'action' ? 'Action needed' : 'Message'} <StatusTag m={m} />
-          </span>
-          <span>
-            <i>Assignee:</i> {m.kind === 'info' ? '—' : m.toUids.map((u) => nameOf(u, m)).join(', ')}
-          </span>
-        </div>
-        <div className="mx-cmt-subj">
-          <i>Subject:</i> {m.subject || '—'}
-        </div>
-        {m.body && <div className="mx-cmt-body">{m.body}</div>}
-        {m.attachments.length > 0 && (
-          <div className="mx-cmt-atts">
-            {m.attachments.map((a, i) => (
-              <a key={a.url + i} href={a.url} target="_blank" rel="noopener noreferrer">
-                <MIcon name="clip" size={12} /> {a.name}
-              </a>
-            ))}
-          </div>
+        {waiting && m.kind === 'action' && (
+          <button type="button" className="erp-cbtn ok" onClick={() => settle(m, 'Done')}>
+            ✔ Mark Done
+          </button>
         )}
-        {m.statusBy && (m.status === 'Approved' || m.status === 'Rejected' || m.status === 'Done') && (
-          <div className={`mx-verdict ${m.status === 'Rejected' ? 'bad' : 'ok'}`}>
-            <MIcon name={m.status === 'Rejected' ? 'reject' : 'approve'} size={14} />
-            <span>
-              <b>{m.status}</b> by {m.statusBy === uid ? 'you' : m.statusByName}
-              {m.statusNote && <q>{m.statusNote}</q>}
-            </span>
-          </div>
-        )}
-        <div className="mx-cmt-foot">
-          <div className="mx-cmt-tags">
-            <span>
-              <i>Tagged:</i> <b>{m.toUids.map((u) => nameOf(u, m)).join(', ') || '—'}</b>
-            </span>
-            {m.ccUids.length > 0 && (
-              <span>
-                <i>CC:</i> <b>{m.ccUids.map((u) => nameOf(u, m)).join(', ')}</b>
+        <span className="spacer" />
+        {onFlag && (
+          <span className="erp-flagwrap">
+            {s.flag && (
+              <span className="erp-flag" style={{ background: flagOf(s.flag)?.color }}>
+                {flagOf(s.flag)?.label}
               </span>
             )}
-          </div>
-          <div className="mx-cmt-acts">
-            {waiting && m.kind === 'approval' && (
-              <>
-                <button type="button" className="btn sm mx-ok" onClick={() => settle(m, 'Approved')}>
-                  Approve
-                </button>
-                <button type="button" className="btn sm bad" onClick={() => settle(m, 'Rejected')}>
-                  Reject
-                </button>
-              </>
-            )}
-            {waiting && m.kind === 'action' && (
-              <button type="button" className="btn sm mx-ok" onClick={() => settle(m, 'Done')}>
-                Mark done
-              </button>
-            )}
-            {onFlag && <FlagPicker value={s.flag} onPick={onFlag} />}
-            <button type="button" className="btn sm gh" onClick={onOpen} title="Open the whole conversation in Messages">
-              Open
+            <button type="button" className="erp-cbtn" onClick={() => setFlagOpen((x) => !x)} aria-expanded={flagOpen}>
+              Change Flag
             </button>
-          </div>
-        </div>
+            {flagOpen && (
+              <span className="erp-flagmenu" role="menu">
+                {FLAGS.map((x) => (
+                  <button key={x.id} type="button" role="menuitem" onClick={() => { onFlag(x.id); setFlagOpen(false); }}>
+                    <i style={{ background: x.color }} /> {x.label}
+                  </button>
+                ))}
+                {s.flag && (
+                  <button type="button" role="menuitem" onClick={() => { onFlag(null); setFlagOpen(false); }}>
+                    <i /> No flag
+                  </button>
+                )}
+              </span>
+            )}
+          </span>
+        )}
       </div>
     </article>
   );

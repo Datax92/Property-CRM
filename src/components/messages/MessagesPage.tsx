@@ -5,8 +5,9 @@ import { useApp } from '../../context/AppContext';
 import { useMessages } from '../../context/MessagesContext';
 import { PageShell } from '../Shared';
 import { PAGE_META } from '../../lib/constants';
-import { flagOf, type FlagId, type Message } from '../../lib/messages';
+import { FLAGS, flagOf, type FlagId, type Message } from '../../lib/messages';
 import { findRecord, kindOf } from '../../lib/record-links';
+import * as M from '../../lib/re-data';
 import { Avatar, dayGroup, FlagMark, FlagPicker, fullTime, listTime, MessageCard, MIcon, StatusTag } from './parts';
 
 type Folder = 'inbox' | 'unread' | 'pending' | 'flagged' | 'approvals' | 'sent' | 'archived' | 'all';
@@ -25,13 +26,28 @@ const EMPTY: Record<Folder, { h: string; p: string }> = {
 
 const PAGE = 150;
 
+/* The grid's columns, as in the ERP's notification box. Widths can be dragged and kept with Save Layout. */
+const COLS: { key: string; label: string; icon: string; w: number }[] = [
+  { key: 'pick', label: '', icon: '', w: 34 },
+  { key: 'flag', label: 'Flag', icon: 'flag', w: 64 },
+  { key: 'module', label: 'Module', icon: 'col', w: 96 },
+  { key: 'company', label: 'Company', icon: 'col', w: 136 },
+  { key: 'subject', label: 'Subject', icon: 'col', w: 184 },
+  { key: 'from', label: 'From', icon: 'user', w: 106 },
+  { key: 'record', label: 'Record #', icon: 'col', w: 84 },
+  { key: 'to', label: 'To', icon: 'user', w: 96 },
+  { key: 'time', label: 'Date', icon: 'col', w: 162 },
+];
+const LAYOUT_KEY = 'mx-erp-layout';
+const COMPANY = String((M as any).COMPANY_SHORT || (M as any).COMPANY || '');
+
 const isTyping = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 };
 
 export function MessagesPage() {
-  const { tab, goto, setQuery } = useApp();
+  const { tab, goto, setQuery, toast } = useApp();
   const ctx = useMessages();
   const { ready, error, me, isAdmin, hasRecords, messages, mine, stateOf, isInbox, counts, threadOf, nameOf, mark, settle, openCompose, focusId, clearFocus, compose, members } = ctx;
   const uid = me?.uid || '';
@@ -91,6 +107,41 @@ export function MessagesPage() {
       window.localStorage.removeItem('mx-list-w2');
     } catch {
       /* private browsing */
+    }
+  };
+  /* ---------- column widths and Save Layout ---------- */
+  const [cols, setCols] = useState<number[]>(() => COLS.map((c) => c.w));
+  useEffect(() => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem(LAYOUT_KEY) || 'null');
+      if (v && Array.isArray(v.cols) && v.cols.length === COLS.length) setCols(v.cols.map((x: any, i: number) => (Number(x) > 20 ? Number(x) : COLS[i].w)));
+      if (v && Number(v.listW) > 0) setListW(Number(v.listW));
+    } catch {
+      /* a broken saved layout is ignored */
+    }
+  }, []);
+  const startCol = (e: React.PointerEvent, i: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const x0 = e.clientX;
+    const w0 = cols[i];
+    const move = (ev: PointerEvent) => setCols((c) => c.map((w, j) => (j === i ? Math.max(40, w0 + ev.clientX - x0) : w)));
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.classList.remove('mx-resizing');
+    };
+    document.body.classList.add('mx-resizing');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  const resetCol = (i: number) => setCols((c) => c.map((w, j) => (j === i ? COLS[i].w : w)));
+  const saveLayout = () => {
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ cols, listW }));
+      toast('Layout saved');
+    } catch {
+      toast('The layout could not be saved in this browser');
     }
   };
   const openFull = useCallback((id: string) => {
@@ -176,7 +227,8 @@ export function MessagesPage() {
   const groups = useMemo(() => {
     const out: { key: string; items: Message[] }[] = [];
     const now = new Date();
-    for (const m of shown) {
+    // Oldest at the top and the newest at the bottom, as in the ERP's notification box.
+    for (const m of shown.slice().reverse()) {
       const key = dayGroup(m.createdAt, now);
       const last = out[out.length - 1];
       if (last && last.key === key) last.items.push(m);
@@ -352,30 +404,37 @@ export function MessagesPage() {
 
   const others = members.filter((x) => x.uid !== uid && x.active).length;
 
+  // The newest messages are at the bottom: the list opens scrolled down to them.
+  const scrolledFor = useRef('');
+  useEffect(() => {
+    if (!ready || scrolledFor.current === folder) return;
+    scrolledFor.current = folder;
+    requestAnimationFrame(() => {
+      const el = listRef.current;
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  }, [ready, folder, rows.length]);
+
+  const refresh = () => {
+    setQ('');
+    setReadFilter('all');
+    setModuleFilter('');
+    setLimit(PAGE);
+    setCollapsed([]);
+    requestAnimationFrame(() => {
+      const el = listRef.current;
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  };
+
+  const unreadN = counts.unread;
+  const pendingN = counts.pending;
+  const target = markable.length ? markable : selected && selected.participants.includes(uid) ? [selected.id] : [];
+  const tn = target.length;
+  const layoutStyle = { gridTemplateColumns: cols.map((c) => `${c}px`).join(' ') } as React.CSSProperties;
+
   return (
-    <PageShell
-      title={meta.t}
-      u={meta.u}
-      p={meta.p}
-      tools={false}
-      acts={
-        <button type="button" className="btn pri mx-new" onClick={() => openCompose({})}>
-          <MIcon name="send" size={14} /> New message
-        </button>
-      }
-      side={
-        perm === 'default' ? (
-          <button
-            type="button"
-            className="btn sm"
-            title="Show a notice on this computer when a message arrives while the CRM is in another tab"
-            onClick={() => Notification.requestPermission().then(setPerm)}
-          >
-            <MIcon name="mail" size={14} /> Desktop alerts
-          </button>
-        ) : undefined
-      }
-    >
+    <div className="page erp">
       {error && (
         <div className="note bad mx-note" role="alert">
           <div>
@@ -386,7 +445,7 @@ export function MessagesPage() {
       {ready && isAdmin && others === 0 && (
         <div className="note calm mx-note">
           <div>
-            <b>Add your team to start messaging.</b> Each person gets their own login and sees only their own messages — never the business records.{' '}
+            <b>Add your team to start messaging.</b>{' '}
             <button type="button" className="link" onClick={() => goto('admin/team')}>
               Open Team &amp; logins
             </button>
@@ -394,50 +453,158 @@ export function MessagesPage() {
         </div>
       )}
 
-      <div className="mx-folders" role="tablist" aria-label="Folders">
-        {FOLDERS.filter((f) => f !== 'all' || isAdmin).map((f) => {
-          const n = f === 'inbox' || f === 'unread' ? counts.unread : f === 'approvals' ? counts.approvals : f === 'pending' ? counts.pending : f === 'flagged' ? counts.flagged : 0;
-          return (
-            <button key={f} type="button" role="tab" aria-selected={folder === f} className={folder === f ? 'on' : ''} onClick={() => goto(`messages/${f}`)}>
-              <MIcon name={f === 'inbox' ? 'inbox' : f === 'unread' ? 'mail' : f === 'pending' ? 'clock' : f === 'flagged' ? 'flag' : f === 'approvals' ? 'approve' : f === 'sent' ? 'send' : f === 'archived' ? 'archive' : 'people'} size={14} />
-              {PAGE_META[`messages/${f}`]?.t.replace(/^All team messages$/, 'Team') || f}
-              {n > 0 && <b className={f === 'inbox' || f === 'unread' || f === 'approvals' ? 'hot' : ''}>{n > 99 ? '99+' : n}</b>}
-            </button>
-          );
-        })}
-      </div>
-
       <div
         ref={splitRef}
-        className={`mx-split ${selected ? 'has-sel' : ''} ${error || (ready && isAdmin && others === 0) ? 'has-note' : ''}`}
-        style={listW ? { gridTemplateColumns: `${listW}px 10px minmax(0, 1fr)` } : undefined}
+        className={`erp-split ${selected ? 'has-sel' : ''}`}
+        style={listW ? { gridTemplateColumns: `${listW}px 6px minmax(300px, 1fr)` } : undefined}
       >
-        {/* ---------------- the list ---------------- */}
-        <section className="mx-list panel" aria-label="Messages">
-          <div className="mx-tools">
-            <label className="mx-check" title={allPicked ? 'Untick all' : 'Tick all shown'}>
-              <input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? [] : visibleIds)} aria-label="Tick all" />
-            </label>
-            <div className="mx-search">
-              <MIcon name="search" size={14} />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search messages…" aria-label="Search messages" />
-              {q && (
-                <button type="button" aria-label="Clear search" onClick={() => setQ('')}>
-                  <MIcon name="x" size={12} />
-                </button>
-              )}
-            </div>
-            {folder !== 'unread' && (
-              <div className="seg" role="group" aria-label="Read or unread">
-                {(['all', 'unread', 'read'] as const).map((k) => (
+        {/* ================= the notification box ================= */}
+        <section className="erp-box" aria-label="Messages">
+          <div className="erp-bar" role="tablist" aria-label="Folders">
+            <button type="button" role="tab" aria-selected={folder === 'inbox'} className={folder === 'inbox' ? 'on' : ''} onClick={() => goto('messages/inbox')}>
+              <ErpIc name="inbox" /> Inbox
+            </button>
+            <button type="button" onClick={saveLayout} title="Keep the column widths and the size of the panels">
+              <ErpIc name="save" /> Save Layout
+            </button>
+            <button type="button" role="tab" aria-selected={folder === 'unread'} className={folder === 'unread' ? 'on' : ''} onClick={() => goto('messages/unread')}>
+              <ErpIc name="unread" /> Unread <b className="erp-n">{unreadN}</b>
+            </button>
+            <button type="button" role="tab" aria-selected={folder === 'pending'} className={folder === 'pending' ? 'on' : ''} onClick={() => goto('messages/pending')}>
+              <ErpIc name="pending" /> Pending <b className="erp-n">{pendingN}</b>
+            </button>
+            <button type="button" onClick={refresh} title="Clear the search and filters, and show the newest messages">
+              <ErpIc name="refresh" /> Refresh
+            </button>
+            <button type="button" role="tab" aria-selected={folder === 'sent'} className={folder === 'sent' ? 'on' : ''} onClick={() => goto('messages/sent')}>
+              <ErpIc name="sent" /> Sent
+            </button>
+          </div>
+          <div className="erp-bar erp-bar2" role="tablist" aria-label="More folders">
+            <button type="button" role="tab" aria-selected={folder === 'flagged'} className={folder === 'flagged' ? 'on' : ''} onClick={() => goto('messages/flagged')}>
+              <ErpIc name="flag" /> Flagged {counts.flagged > 0 && <b className="erp-n">{counts.flagged}</b>}
+            </button>
+            <button type="button" role="tab" aria-selected={folder === 'approvals'} className={folder === 'approvals' ? 'on' : ''} onClick={() => goto('messages/approvals')}>
+              <ErpIc name="approve" /> Approvals <b className="erp-n">{counts.approvals}</b>
+            </button>
+            <button type="button" role="tab" aria-selected={folder === 'archived'} className={folder === 'archived' ? 'on' : ''} onClick={() => goto('messages/archived')}>
+              <ErpIc name="archive" /> Archived
+            </button>
+            {isAdmin && (
+              <button type="button" role="tab" aria-selected={folder === 'all'} className={folder === 'all' ? 'on' : ''} onClick={() => goto('messages/all')}>
+                <ErpIc name="team" /> Team
+              </button>
+            )}
+            {perm === 'default' && (
+              <button type="button" onClick={() => Notification.requestPermission().then(setPerm)} title="Show a notice on this computer when a message arrives">
+                <ErpIc name="bell" /> Desktop alerts
+              </button>
+            )}
+          </div>
+
+          <div className="erp-filters">
+            {folder !== 'unread' ? (
+              <div className="erp-rtabs" role="group" aria-label="Read or unread">
+                {(['all', 'read', 'unread'] as const).map((k) => (
                   <button key={k} type="button" aria-pressed={readFilter === k} onClick={() => setReadFilter(k)}>
                     {k === 'all' ? 'All' : k === 'unread' ? 'Unread' : 'Read'}
                   </button>
                 ))}
               </div>
+            ) : (
+              <span />
             )}
+          </div>
+          <div className="erp-filters">
+            <label className="erp-recv" title="Messages received, or sent by you">
+              <ErpIc name="dot" />
+              <select value={folder === 'sent' ? 'sent' : 'received'} onChange={(e) => goto(e.target.value === 'sent' ? 'messages/sent' : 'messages/inbox')} aria-label="Received or sent">
+                <option value="received">Received</option>
+                <option value="sent">Sent</option>
+              </select>
+            </label>
+            {folder === 'approvals' && (
+              <select className="erp-sel" value={approvalView} onChange={(e) => setApprovalView(e.target.value as any)} aria-label="Which approvals">
+                <option value="waiting">Waiting for me</option>
+                <option value="mine">Sent by me</option>
+                <option value="every">All</option>
+              </select>
+            )}
+            <span className="spacer" />
+            <input className="erp-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Notification Box" aria-label="Search messages" />
+          </div>
+
+          <div className="erp-grid" ref={listRef}>
+            <div className="erp-gh" style={layoutStyle}>
+              <span className="erp-gc">
+                <input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? [] : visibleIds)} aria-label="Tick all" />
+              </span>
+              {COLS.slice(1).map((c, i) => (
+                <span key={c.key} className="erp-gc">
+                  <ErpIc name={c.icon} />
+                  {c.key === 'from' && folder === 'sent' ? 'To' : c.key === 'to' && folder === 'sent' ? 'Cc' : c.label}
+                  <i className="erp-rs" onPointerDown={(e) => startCol(e, i + 1)} onDoubleClick={() => resetCol(i + 1)} aria-hidden="true" />
+                </span>
+              ))}
+            </div>
+            {!ready ? (
+              <div className="erp-empty">Loading…</div>
+            ) : rows.length === 0 ? (
+              <div className="erp-empty">{q || readFilter !== 'all' || moduleFilter ? 'No messages match.' : EMPTY[folder].h}</div>
+            ) : (
+              <>
+                {rows.length > limit && (
+                  <button type="button" className="erp-more" onClick={() => setLimit((l) => l + PAGE)}>
+                    Load {Math.min(PAGE, rows.length - limit)} older messages
+                  </button>
+                )}
+                {groups.map((g) => {
+                  const ids = g.items.map((m) => m.id);
+                  const shut = collapsed.includes(g.key);
+                  const groupPicked = ids.every((id) => picked.includes(id));
+                  return (
+                    <div key={g.key} className="erp-group">
+                      <div className="erp-group-h" style={{ minWidth: cols.reduce((a, b) => a + b, 0) }}>
+                        <button type="button" className="erp-pm" onClick={() => setCollapsed((c) => (shut ? c.filter((x) => x !== g.key) : [...c, g.key]))} aria-expanded={!shut} aria-label={shut ? 'Show' : 'Hide'}>
+                          {shut ? '+' : '−'}
+                        </button>
+                        <input type="checkbox" checked={groupPicked} onChange={() => pickGroup(ids, !groupPicked)} aria-label={`Tick all from ${g.key}`} />
+                        <span>
+                          {folder === 'sent' ? 'Sent' : 'Received'}: {g.key}
+                        </span>
+                      </div>
+                      {!shut &&
+                        g.items.map((m) => (
+                          <Row
+                            key={m.id}
+                            m={m}
+                            uid={uid}
+                            sentView={folder === 'sent'}
+                            on={selId === m.id}
+                            picked={picked.includes(m.id)}
+                            onPick={togglePick}
+                            onOpen={setSelId}
+                            onOpenFull={openFull}
+                            nameOf={nameOf}
+                            company={COMPANY}
+                            gridStyle={layoutStyle}
+                          />
+                        ))}
+                    </div>
+                  );
+                })}
+              </>
+            )}
+          </div>
+
+          <div className="erp-strip">
+            <label>
+              <input type="checkbox" checked={readFilter === 'read'} onChange={() => setReadFilter(readFilter === 'read' ? 'all' : 'read')} />
+              <span className="erp-isread">isRead</span>
+            </label>
+            <span className="spacer" />
             {modules.length > 0 && (
-              <select className="fldsel mx-mod" value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)} aria-label="Module">
+              <select className="erp-sel" value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)} aria-label="Module">
                 <option value="">All modules</option>
                 {modules.map((x) => (
                   <option key={x} value={x}>
@@ -446,178 +613,135 @@ export function MessagesPage() {
                 ))}
               </select>
             )}
-          </div>
-
-          {folder === 'approvals' && (
-            <div className="mx-subtabs" role="group" aria-label="Which approvals">
-              {(
-                [
-                  ['waiting', 'Waiting for me'],
-                  ['mine', 'Sent by me'],
-                  ['every', 'All'],
-                ] as const
-              ).map(([k, l]) => (
-                <button key={k} type="button" aria-pressed={approvalView === k} onClick={() => setApprovalView(k)}>
-                  {l}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {picked.length > 0 && (
-            <div className="mx-bulk" role="toolbar" aria-label="With the ticked messages">
-              <b>{picked.length} ticked</b>
-              <button type="button" className="btn sm" disabled={!markable.length} onClick={() => mark(markable, { read: true }, `${markable.length} marked as read`)}>
-                <MIcon name="read" size={13} /> Read
-              </button>
-              <button type="button" className="btn sm" disabled={!markable.length} onClick={() => markUnread(markable)}>
-                <MIcon name="mail" size={13} /> Unread
-              </button>
-              <button type="button" className="btn sm" disabled={!markable.length} onClick={() => mark(markable, { pending: true }, `${markable.length} marked as pending`)}>
-                <MIcon name="clock" size={13} /> Pending
-              </button>
-              <button type="button" className="btn sm" disabled={!markable.length} onClick={() => mark(markable, { pending: false }, `${markable.length} no longer pending`)}>
-                Not pending
-              </button>
-              <FlagPicker value={null} onPick={(f: FlagId | null) => mark(markable, { flag: f }, f ? `Flagged ${flagOf(f)?.label}` : 'Flag cleared')} />
-              <button type="button" className="btn sm" disabled={!markable.length} onClick={() => archive(markable, folder !== 'archived')}>
-                <MIcon name={folder === 'archived' ? 'unarchive' : 'archive'} size={13} /> {folder === 'archived' ? 'Move to inbox' : 'Archive'}
-              </button>
-              <button type="button" className="btn sm gh" onClick={() => setPicked([])}>
-                Clear
-              </button>
-            </div>
-          )}
-
-          <div className="mx-gh" aria-hidden="true">
-            <span />
-            <span>Flag</span>
-            <span>Module</span>
-            <span>Subject</span>
-            <span>{folder === 'sent' ? 'To' : 'From'}</span>
-            <span className="mx-c-rec">About</span>
-            <span className="mx-c-to">{folder === 'sent' ? 'Cc' : 'To'}</span>
-            <span className="mx-c-st">Status</span>
-            <span className="r">{folder === 'sent' ? 'Sent' : 'Received'}</span>
-          </div>
-          <div className="mx-rows" ref={listRef}>
-            {!ready ? (
-              <div className="mx-skel" aria-label="Loading messages">
-                {Array.from({ length: 7 }).map((_, i) => (
-                  <div key={i} className="mx-skel-row" style={{ animationDelay: `${i * 60}ms` }}>
-                    <span className="mx-skel-av" />
-                    <span className="mx-skel-l">
-                      <i style={{ width: `${40 + ((i * 17) % 35)}%` }} />
-                      <i style={{ width: `${60 + ((i * 23) % 30)}%` }} />
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : rows.length === 0 ? (
-              <div className="mx-empty">
-                <span className="mx-empty-ic">
-                  <MIcon name={folder === 'sent' ? 'send' : folder === 'unread' ? 'check' : 'inbox'} size={26} />
-                </span>
-                <h3>{q || readFilter !== 'all' || moduleFilter ? 'No messages match' : EMPTY[folder].h}</h3>
-                <p>{q || readFilter !== 'all' || moduleFilter ? 'Try another search or filter.' : EMPTY[folder].p}</p>
-              </div>
-            ) : (
-              groups.map((g) => {
-                const ids = g.items.map((m) => m.id);
-                const shut = collapsed.includes(g.key);
-                const groupPicked = ids.every((id) => picked.includes(id));
-                const unreadIn = g.items.filter((m) => m.fromUid !== uid && m.participants.includes(uid) && !(m.state[uid] || {}).read).length;
-                return (
-                  <div key={g.key} className="mx-group">
-                    <div className="mx-group-h">
-                      <input type="checkbox" checked={groupPicked} onChange={() => pickGroup(ids, !groupPicked)} aria-label={`Tick all from ${g.key}`} />
-                      <button type="button" onClick={() => setCollapsed((c) => (shut ? c.filter((x) => x !== g.key) : [...c, g.key]))} aria-expanded={!shut}>
-                        <svg className={`mx-caret ${shut ? 'shut' : ''}`} viewBox="0 0 10 6" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-                          <path d="M1 1l4 4 4-4" />
-                        </svg>
-                        {folder === 'sent' ? 'Sent' : 'Received'}: {g.key}
-                        <span className="mx-group-n">
-                          {g.items.length}
-                          {unreadIn > 0 ? ` · ${unreadIn} unread` : ''}
-                        </span>
-                      </button>
-                    </div>
-                    {!shut &&
-                      g.items.map((m, i) => (
-                        <Row
-                          key={m.id}
-                          m={m}
-                          index={i}
-                          uid={uid}
-                          sentView={folder === 'sent'}
-                          on={selId === m.id}
-                          picked={picked.includes(m.id)}
-                          onPick={togglePick}
-                          onOpen={setSelId}
-                          onOpenFull={openFull}
-                          nameOf={nameOf}
-                          replies={threadOf(m.threadId).length - 1}
-                        />
-                      ))}
-                  </div>
-                );
-              })
-            )}
-            {rows.length > limit && (
-              <button type="button" className="btn sm mx-more" onClick={() => setLimit((l) => l + PAGE)}>
-                Show {Math.min(PAGE, rows.length - limit)} more
+            {(q || readFilter !== 'all' || moduleFilter) && (
+              <button type="button" className="erp-x" onClick={refresh} title="Clear the filter" aria-label="Clear the filter">
+                ×
               </button>
             )}
           </div>
 
-          <div className="mx-foot mx-actbar" role="toolbar" aria-label="Mark messages">
-            {(() => {
-              // The buttons act on the ticked messages, or on the open one when none is ticked.
-              const target = markable.length ? markable : selected && selected.participants.includes(uid) ? [selected.id] : [];
-              const n = target.length;
-              return (
-                <>
-                  <button type="button" className="btn sm" disabled={!n} onClick={() => mark(target, { read: true }, n === 1 ? 'Marked as read' : `${n} marked as read`)}>
-                    <MIcon name="read" size={13} /> Mark read
-                  </button>
-                  <button type="button" className="btn sm" disabled={!n} onClick={() => markUnread(target)}>
-                    <MIcon name="mail" size={13} /> Mark unread
-                  </button>
-                  <button type="button" className="btn sm" disabled={!n} onClick={() => mark(target, { pending: true }, n === 1 ? 'Marked as pending' : `${n} marked as pending`)}>
-                    <MIcon name="clock" size={13} /> Mark pending
-                  </button>
-                  <button type="button" className="btn sm" disabled={!n} onClick={() => mark(target, { pending: false }, n === 1 ? 'No longer pending' : `${n} no longer pending`)}>
-                    Unmark pending
-                  </button>
-                  <span className="spacer" />
-                  <span className="mx-counts">
-                    Count <b>{base.length}</b> · Selected <b>{picked.length || (selected ? 1 : 0)}</b> · Filtered <b>{rows.length}</b>
-                  </span>
-                </>
-              );
-            })()}
+          <div className="erp-acts" role="toolbar" aria-label="Mark messages">
+            <button type="button" disabled={!tn} onClick={() => mark(target, { read: true }, tn === 1 ? 'Marked as read' : `${tn} marked as read`)}>
+              <ErpIc name="tick" /> Mark Read
+            </button>
+            <span className="erp-cnt">
+              Count <b>{base.length}</b>
+            </span>
+            <span className="erp-cnt">
+              <ErpIc name="tick" /> Selected <b>{picked.length}</b>
+            </span>
+            <span className="erp-cnt">
+              <ErpIc name="tick" /> Filtered <b>{rows.length}</b>
+            </span>
+            <button type="button" disabled={rows.length <= limit} onClick={() => setLimit((l) => l + PAGE)}>
+              Load
+            </button>
+            <button type="button" disabled={rows.length <= limit} onClick={() => setLimit(Number.MAX_SAFE_INTEGER)}>
+              Load All
+            </button>
+            <button type="button" disabled={!tn} onClick={() => markUnread(target)}>
+              <ErpIc name="tick" /> Mark UnRead
+            </button>
+          </div>
+          <div className="erp-acts erp-acts2">
+            <button type="button" disabled={!tn} onClick={() => mark(target, { pending: true }, tn === 1 ? 'Marked as pending' : `${tn} marked as pending`)}>
+              <ErpIc name="tick" /> Mark Pending
+            </button>
+            <button type="button" disabled={!tn} onClick={() => mark(target, { pending: false }, tn === 1 ? 'No longer pending' : `${tn} no longer pending`)}>
+              <ErpIc name="tick" /> UnMark Pending
+            </button>
+            {picked.length > 0 && (
+              <button type="button" onClick={() => archive(markable, folder !== 'archived')} disabled={!markable.length}>
+                <ErpIc name="archive" /> {folder === 'archived' ? 'Move to Inbox' : 'Archive'}
+              </button>
+            )}
           </div>
         </section>
 
         <div
-          className="mx-grip"
+          className="erp-grip"
           role="separator"
           aria-orientation="vertical"
           aria-label="Drag to change the width of the list"
-          title="Drag to widen or narrow the list · double-click to reset"
+          title="Drag to widen or narrow · double-click to reset"
           onPointerDown={startResize}
           onDoubleClick={resetWidth}
         />
 
-        {/* ---------------- the reading pane ---------------- */}
-        <section className={`mx-pane panel ${full && selected ? 'full' : ''}`} aria-label="Message">
+        {/* ================= the notification panel ================= */}
+        <section className="erp-side" aria-label="Notification">
           {selected ? (
+            <NotifPanel
+              key={selected.id}
+              m={selected}
+              onOpenWindow={() => setFull(true)}
+              onArchive={() => archive([selected.id], !stateOf(selected).archived)}
+              onOpenRecord={hasRecords ? () => openRecord(selected) : undefined}
+              onBack={() => setSelId(null)}
+              settle={settle}
+            />
+          ) : (
+            <div className="erp-side-empty">
+              <div className="erp-tabs">
+                <span className="on">
+                  <ErpIc name="bell" /> Notification
+                </span>
+                <span>
+                  <ErpIc name="mobile" /> Mobile View
+                </span>
+              </div>
+              <p>
+                {counts.unread > 0 ? `${counts.unread} unread message${counts.unread === 1 ? '' : 's'}.` : 'Everything is read.'}
+                {counts.approvals > 0 && ` ${counts.approvals} approval${counts.approvals === 1 ? '' : 's'} waiting for you.`}
+                <br />
+                Click a message to see it here. Double-click to open it in its own window and reply.
+              </p>
+            </div>
+          )}
+          <div className="erp-side-foot">
+            <select className="erp-sel" value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)} aria-label="Module">
+              <option value="">All Modules</option>
+              {modules.map((x) => (
+                <option key={x} value={x}>
+                  {x}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={() => openCompose({})}>
+              New Message
+            </button>
+          </div>
+        </section>
+      </div>
+
+      {/* ================= the message window (double-click) ================= */}
+      {selected && full && (
+        <div
+          className="erp-win-wrap"
+          onMouseDown={(e) => e.target === e.currentTarget && setFull(false)}
+          onKeyDown={(e) => {
+            // Esc closes the window, even while typing a reply (a pop-up list open inside closes first).
+            if (e.key === 'Escape' && !document.querySelector('.mx-pop')) {
+              e.stopPropagation();
+              setFull(false);
+            }
+          }}
+        >
+          <section className="mx-pane panel full erp-win" aria-label="Message">
+            <div className="erp-win-cap">
+              <span>
+                <ErpIc name="unread" /> {selected.subject || '(no subject)'}
+              </span>
+              <button type="button" onClick={() => setFull(false)} aria-label="Close" title="Close (Esc)">
+                ×
+              </button>
+            </div>
             <Reading
               key={selected.threadId}
               m={selected}
               full={full}
-              onFull={() => setFull((x) => !x)}
-              onBack={() => (full ? setFull(false) : setSelId(null))}
+              onFull={() => setFull(false)}
+              onBack={() => setFull(false)}
               onReply={(all) => reply(selected, all)}
               onForward={() => forward(selected)}
               onArchive={() => archive([selected.id], !stateOf(selected).archived)}
@@ -629,31 +753,24 @@ export function MessagesPage() {
               onSelect={setSelId}
               settle={settle}
             />
-          ) : (
-            <div className="mx-pane-empty">
-              <span className="mx-empty-ic big">
-                <MIcon name="mail" size={34} />
-              </span>
-              <h3>Select a message to read it</h3>
-              <p>
-                {counts.unread > 0
-                  ? `You have ${counts.unread} unread message${counts.unread === 1 ? '' : 's'}.`
-                  : 'Everything is read.'}
-                {counts.approvals > 0 && ` ${counts.approvals} approval${counts.approvals === 1 ? '' : 's'} waiting for you.`}
-              </p>
-            </div>
-          )}
-        </section>
-      </div>
-    </PageShell>
+          </section>
+        </div>
+      )}
+    </div>
   );
 }
 
 /* ------------------------------ one row in the list ------------------------------ */
 
+const pad = (n: number) => String(n).padStart(2, '0');
+/** 10/12/2026 1:09:17 pm — the ERP's way of writing a date and time. */
+export function erpTime(d: Date) {
+  const h = d.getHours();
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${h % 12 || 12}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${h < 12 ? 'am' : 'pm'}`;
+}
+
 const Row = React.memo(function Row({
   m,
-  index,
   uid,
   sentView,
   on,
@@ -662,10 +779,10 @@ const Row = React.memo(function Row({
   onOpen,
   onOpenFull,
   nameOf,
-  replies,
+  company,
+  gridStyle,
 }: {
   m: Message;
-  index: number;
   uid: string;
   sentView: boolean;
   on: boolean;
@@ -674,19 +791,20 @@ const Row = React.memo(function Row({
   onOpen: (id: string) => void;
   onOpenFull: (id: string) => void;
   nameOf: (u: string, m?: Message) => string;
-  replies: number;
+  company: string;
+  gridStyle: React.CSSProperties;
 }) {
   const s = m.state[uid] || {};
   const unread = m.participants.includes(uid) && m.fromUid !== uid && !s.read;
   const mineSent = sentView || m.fromUid === uid;
   const fromCell = mineSent ? m.toUids.map((u) => nameOf(u, m)).join(', ') : m.fromName;
   const toCell = mineSent ? m.ccUids.map((u) => nameOf(u, m)).join(', ') : [...m.toUids, ...m.ccUids].map((u) => nameOf(u, m)).join(', ');
-  const avatarUid = mineSent ? m.toUids[0] || uid : m.fromUid;
+  const f = flagOf(s.flag);
   return (
     <div
-      className={`mx-row-i mx-grow-row ${unread ? 'unread' : ''} ${on ? 'on' : ''} ${picked ? 'picked' : ''}`}
+      className={`erp-row ${unread ? 'unread' : ''} ${on ? 'on' : ''} ${picked ? 'picked' : ''}`}
+      style={gridStyle}
       data-row={m.id}
-      style={{ animationDelay: `${Math.min(index, 12) * 18}ms` }}
       onClick={() => onOpen(m.id)}
       onDoubleClick={() => onOpenFull(m.id)}
       title="Double-click to open and reply"
@@ -704,43 +822,373 @@ const Row = React.memo(function Row({
         }
       }}
     >
-      <span className="mx-c-pick">
-        <span className="mx-unread-dot" aria-hidden="true" />
+      <span className="erp-c erp-c-pick">
         <input type="checkbox" checked={picked} onChange={() => onPick(m.id)} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} aria-label={`Tick ${m.subject}`} />
       </span>
-      <span className="mx-c-flag">
-        <FlagMark flag={s.flag} />
-        {s.pending && (
-          <span className="mx-row-ic pend" title="Pending">
-            <MIcon name="clock" size={12} />
+      <span className="erp-c erp-c-flag">
+        {f && (
+          <span className="erp-flag" style={{ background: f.color }} title={f.label}>
+            {f.label}
           </span>
         )}
-        {m.attachments.length > 0 && (
-          <span className="mx-row-ic" title={`${m.attachments.length} attachment${m.attachments.length === 1 ? '' : 's'}`}>
-            <MIcon name="clip" size={12} />
-          </span>
-        )}
+        {s.pending && <span className="erp-pend" title="Pending">P</span>}
       </span>
-      <span className="mx-c-mod">{m.module || (m.kind === 'approval' ? 'Approval' : m.kind === 'action' ? 'Action' : 'General')}</span>
-      <span className="mx-c-subj" title={m.subject}>
-        <span className="mx-c-subj-t">{m.subject || '(no subject)'}</span>
-        {replies > 0 && <span className="mx-row-n" title={`${replies + 1} messages in this conversation`}>{replies + 1}</span>}
+      <span className="erp-c">{m.module || (m.kind === 'approval' ? 'Approval' : m.kind === 'action' ? 'Action' : 'General')}</span>
+      <span className="erp-c">{company}</span>
+      <span className="erp-c" title={m.subject}>
+        {m.subject || '(no subject)'}
       </span>
-      <span className="mx-c-from">
-        <Avatar uid={avatarUid} name={mineSent ? nameOf(avatarUid, m) : m.fromName} size={20} />
-        <span>{fromCell || '—'}</span>
+      <span className="erp-c">{fromCell || '—'}</span>
+      <span className="erp-c" title={m.recordLabel}>
+        {m.recordId || ''}
       </span>
-      <span className="mx-c-rec">{m.recordLabel || '—'}</span>
-      <span className="mx-c-to">{toCell || '—'}</span>
-      <span className="mx-c-st">
-        <StatusTag m={m} />
-      </span>
-      <time className="mx-c-t" dateTime={m.createdAt.toISOString()} title={m.createdAt.toLocaleString()}>
-        {listTime(m.createdAt)}
-      </time>
+      <span className="erp-c">{toCell}</span>
+      <span className="erp-c erp-c-t">{erpTime(m.createdAt)}</span>
     </div>
   );
 });
+
+/* ------------------------------ the notification panel ------------------------------ */
+
+function NotifPanel({
+  m,
+  onOpenWindow,
+  onArchive,
+  onOpenRecord,
+  onBack,
+  settle,
+}: {
+  m: Message;
+  onOpenWindow: () => void;
+  onArchive: () => void;
+  onOpenRecord?: () => void;
+  onBack: () => void;
+  settle: (m: Message, status: any, note?: string) => Promise<boolean>;
+}) {
+  const { me, stateOf, threadOf, mark, send, nameOf, members, memberOf } = useMessages();
+  const uid = me?.uid || '';
+  const s = stateOf(m);
+  const part = m.participants.includes(uid);
+  const [tab, setTab] = useState<'notif' | 'mobile'>('notif');
+  const [flag, setFlag] = useState<string>(s.flag || '');
+  useEffect(() => setFlag(s.flag || ''), [s.flag]);
+  const [showAtts, setShowAtts] = useState(false);
+  const sender = memberOf(m.fromUid);
+  const waiting = m.toUids.includes(uid) && ((m.kind === 'approval' && m.status === 'Pending approval') || (m.kind === 'action' && m.status === 'Open'));
+  const stage =
+    m.status === 'Pending approval' ? 'Under Approval' : m.status === 'Open' ? 'Action Needed' : m.status ? m.status : m.kind === 'info' ? 'Information' : '—';
+  const status = s.archived ? 'Archived' : s.pending ? 'Pending' : m.status ? `${m.module || 'Message'} ${stage}` : m.fromUid === uid ? 'Sent' : s.read ? 'Read' : 'Unread';
+  const statusColor = m.status === 'Rejected' ? '#C62828' : m.status === 'Approved' || m.status === 'Done' ? '#2E7D32' : m.status ? '#1A237E' : '#5B7DB1';
+
+  // Mobile View: the whole conversation as a chat, with a box to answer.
+  const thread = threadOf(m.threadId);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState('');
+  const chatRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (tab === 'mobile' && chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
+  }, [tab, thread.length]);
+  const last = thread[thread.length - 1] || m;
+  const replyTo = last.participants.includes(uid) ? last : m;
+  const reachable = (u: string) => members.some((p) => p.uid === u && p.active);
+  const recip = Array.from(new Set((replyTo.fromUid === uid ? replyTo.toUids : [replyTo.fromUid, ...replyTo.toUids]).filter((u) => u !== uid && reachable(u))));
+  const recipCc = replyTo.ccUids.filter((u) => u !== uid && !recip.includes(u) && reachable(u));
+  const sendChat = async () => {
+    if (!draft.trim() || sending || !recip.length) return;
+    setSending(true);
+    setErr('');
+    try {
+      await send({ to: recip, cc: recipCc, subject: '', body: draft, kind: 'info', replyTo });
+      setDraft('');
+    } catch (e: any) {
+      setErr(String(e && e.message ? e.message : e));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="erp-notif">
+      <div className="erp-tabs" role="tablist">
+        <button type="button" className="erp-back" onClick={onBack} aria-label="Back to the list">
+          ‹
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'notif'} className={tab === 'notif' ? 'on' : ''} onClick={() => setTab('notif')}>
+          <ErpIc name="bell" /> Notification
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'mobile'} className={tab === 'mobile' ? 'on' : ''} onClick={() => setTab('mobile')}>
+          <ErpIc name="mobile" /> Mobile View
+        </button>
+      </div>
+
+      {tab === 'notif' ? (
+        <div className="erp-notif-b">
+          <div className="erp-who">
+            <span className="erp-photo">
+              <Avatar uid={m.fromUid} name={m.fromName} size={96} square />
+            </span>
+            <div>
+              <b>{m.fromUid === uid ? 'You' : m.fromName}</b>
+              <span>{sender?.title || (sender && !sender.staff ? 'Administrator' : '')}</span>
+            </div>
+          </div>
+          <div className="erp-kv">
+            <label htmlFor="erp-flag">Flag:</label>
+            <select id="erp-flag" className="erp-sel" value={flag} onChange={(e) => setFlag(e.target.value)} disabled={!part}>
+              <option value=""></option>
+              {FLAGS.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="erp-mod">
+            Module: <b>{m.module || 'General'}</b>
+          </div>
+          <div className="erp-msg" onDoubleClick={onOpenWindow} title="Double-click to open in its own window and reply">
+            {m.subject && <div className="erp-msg-subj">{m.subject}</div>}
+            {m.body}
+          </div>
+          <button
+            type="button"
+            className="erp-save"
+            disabled={!part || flag === (s.flag || '')}
+            onClick={() => mark([m.id], { flag: (flag || null) as FlagId | null }, flag ? `Flagged ${flagOf(flag)?.label}` : 'Flag cleared')}
+          >
+            <span className="erp-tick">✔</span> Save
+          </button>
+          <div className="erp-tools">
+            <button type="button" className="ok" disabled={!waiting} title={m.kind === 'action' ? 'Mark as done' : 'Approve'} onClick={() => settle(m, m.kind === 'action' ? 'Done' : 'Approved')}>
+              <ErpIc name="tickbig" />
+            </button>
+            <button type="button" className="no" disabled={!waiting || m.kind !== 'approval'} title="Reject" onClick={() => settle(m, 'Rejected')}>
+              <ErpIc name="reject" />
+            </button>
+            <button type="button" className="rp" disabled={!part} title="Open and reply" onClick={onOpenWindow}>
+              <ErpIc name="chat" />
+            </button>
+            <button type="button" className="ar" disabled={!part} title={s.archived ? 'Move back to the inbox' : 'Archive'} onClick={onArchive}>
+              <ErpIc name="archive" />
+            </button>
+            <button type="button" className="at" disabled={!m.attachments.length} title={m.attachments.length ? `${m.attachments.length} attachment(s)` : 'No attachments'} onClick={() => setShowAtts((x) => !x)}>
+              <ErpIc name="clip" />
+            </button>
+          </div>
+          {showAtts && m.attachments.length > 0 && (
+            <div className="erp-atts">
+              {m.attachments.map((a, i) => (
+                <a key={a.url + i} href={a.url} target="_blank" rel="noopener noreferrer">
+                  {a.name}
+                </a>
+              ))}
+            </div>
+          )}
+          <div className="erp-fields">
+            <label>Stage:</label>
+            <span className="erp-f">{stage}</span>
+            <label>Creation Date:</label>
+            <span className="erp-f">{erpTime(m.createdAt)}</span>
+            <label>Company:</label>
+            <span className="erp-f">{COMPANY}</span>
+            <label>Record:</label>
+            {m.recordLabel && onOpenRecord && findRecord(m.recordColl || '', m.recordId || '') ? (
+              <button type="button" className="erp-f erp-f-link" onClick={onOpenRecord} title="Open the record">
+                {m.recordLabel}
+              </button>
+            ) : (
+              <span className="erp-f">{m.recordLabel || '—'}</span>
+            )}
+            <label>Department:</label>
+            <span className="erp-f">{sender?.title || '—'}</span>
+            <label>Status:</label>
+            <span className="erp-f erp-f-status">
+              <i style={{ background: statusColor }} />
+              {status}
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="erp-mobile">
+          <div className="erp-phone">
+            <div className="erp-phone-h">
+              <Avatar uid={m.fromUid === uid ? m.toUids[0] || uid : m.fromUid} name={m.fromUid === uid ? nameOf(m.toUids[0] || uid, m) : m.fromName} size={30} />
+              <b>{m.fromUid === uid ? nameOf(m.toUids[0] || uid, m) : m.fromName}</b>
+            </div>
+            <div className="erp-chat" ref={chatRef}>
+              {thread.map((x) => (
+                <div key={x.id} className={`erp-bub ${x.fromUid === uid ? 'me' : ''}`}>
+                  {x.fromUid !== uid && <small>{x.fromName}</small>}
+                  {x.body}
+                  <time>{erpTime(x.createdAt)}</time>
+                </div>
+              ))}
+            </div>
+            {part && recip.length > 0 && (
+              <div className="erp-chat-f">
+                <textarea
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="Type a reply…"
+                  rows={2}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      sendChat();
+                    }
+                  }}
+                />
+                <button type="button" onClick={sendChat} disabled={!draft.trim() || sending} aria-label="Send">
+                  ➤
+                </button>
+              </div>
+            )}
+            {err && <div className="mx-err">{err}</div>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------ the ERP's small icons ------------------------------ */
+
+export function ErpIc({ name }: { name: string }) {
+  const c = { width: 15, height: 15, viewBox: '0 0 16 16', 'aria-hidden': true, className: 'erp-ic' } as any;
+  switch (name) {
+    case 'inbox':
+      return (
+        <svg {...c}>
+          <path d="M2 9l2-6h8l2 6v4H2z" fill="#F7C948" stroke="#B8860B" strokeWidth=".8" />
+          <path d="M2 9h3.5l1 1.6h3L10.5 9H14" fill="none" stroke="#8B6508" strokeWidth=".9" />
+          <path d="M8 2v4M6.4 4.6L8 6.2l1.6-1.6" stroke="#2E7D32" strokeWidth="1.2" fill="none" />
+        </svg>
+      );
+    case 'save':
+      return (
+        <svg {...c}>
+          <rect x="2" y="2" width="12" height="12" rx="1.2" fill="#3F5F8F" />
+          <rect x="4.5" y="2.5" width="7" height="4" fill="#E8EEF7" />
+          <rect x="4" y="9" width="8" height="4.5" fill="#fff" />
+        </svg>
+      );
+    case 'unread':
+    case 'pending':
+      return (
+        <svg {...c}>
+          <rect x="1.5" y="3.5" width="13" height="9" rx="1" fill={name === 'unread' ? '#FFE08A' : '#FFD27F'} stroke="#C29012" strokeWidth=".8" />
+          <path d="M2 4.2L8 8.6l6-4.4" fill="none" stroke="#9C6F00" strokeWidth=".9" />
+          {name === 'pending' && <circle cx="12.5" cy="11.5" r="3" fill="#43A047" />}
+        </svg>
+      );
+    case 'refresh':
+      return (
+        <svg {...c}>
+          <path d="M13 8a5 5 0 1 1-1.5-3.6" fill="none" stroke="#2E7D32" strokeWidth="1.8" />
+          <path d="M12.6 1.6v3.6H9" fill="none" stroke="#2E7D32" strokeWidth="1.8" />
+        </svg>
+      );
+    case 'sent':
+      return (
+        <svg {...c}>
+          <rect x="1.5" y="5" width="11" height="8" rx="1" fill="#FFE08A" stroke="#C29012" strokeWidth=".8" />
+          <path d="M9 2.5h5v5" fill="none" stroke="#1565C0" strokeWidth="1.6" />
+          <path d="M14 2.5L8.5 8" stroke="#1565C0" strokeWidth="1.6" />
+        </svg>
+      );
+    case 'flag':
+      return (
+        <svg {...c}>
+          <path d="M3.5 14V2" stroke="#2E7D32" strokeWidth="1.4" />
+          <path d="M4 2.5h8l-2 3 2 3H4z" fill="#66BB6A" stroke="#2E7D32" strokeWidth=".7" />
+        </svg>
+      );
+    case 'approve':
+    case 'tick':
+      return (
+        <svg {...c}>
+          <rect x="1.5" y="1.5" width="13" height="13" rx="1.5" fill={name === 'tick' ? '#E8F3E2' : '#fff'} stroke="#7FA9D9" strokeWidth=".8" />
+          <path d="M4 8.2l2.6 2.6L12.4 5" fill="none" stroke="#43A047" strokeWidth="2" />
+        </svg>
+      );
+    case 'tickbig':
+      return (
+        <svg {...c} width="22" height="22">
+          <path d="M3 8.4l3.4 3.4L13.4 4" fill="none" stroke="#2E7D32" strokeWidth="2.4" strokeLinecap="round" />
+        </svg>
+      );
+    case 'reject':
+      return (
+        <svg {...c} width="22" height="22">
+          <circle cx="8" cy="8" r="6" fill="none" stroke="#D84315" strokeWidth="2.2" />
+          <path d="M3.8 12.2l8.4-8.4" stroke="#D84315" strokeWidth="2.2" />
+        </svg>
+      );
+    case 'chat':
+      return (
+        <svg {...c} width="22" height="22">
+          <ellipse cx="7" cy="8" rx="6" ry="4.5" fill="#64B5F6" stroke="#1565C0" strokeWidth=".7" />
+          <circle cx="4.5" cy="8" r=".9" fill="#fff" />
+          <circle cx="7" cy="8" r=".9" fill="#fff" />
+          <circle cx="9.5" cy="8" r=".9" fill="#fff" />
+          <circle cx="12.5" cy="4" r="3" fill="#43A047" />
+          <path d="M12.5 2.4v3.2M10.9 4h3.2" stroke="#fff" strokeWidth="1.1" />
+        </svg>
+      );
+    case 'archive':
+      return (
+        <svg {...c} width={c.width} height={c.height}>
+          <rect x="2" y="2" width="12" height="12" rx="1.5" fill="#455A64" />
+          <path d="M5 5l6 6M11 5l-6 6" stroke="#fff" strokeWidth="1.3" />
+        </svg>
+      );
+    case 'clip':
+      return (
+        <svg {...c} width="22" height="22">
+          <path d="M10.5 4.5L5.2 9.8a1.6 1.6 0 0 0 2.3 2.3l5.6-5.6a2.8 2.8 0 0 0-4-4L3.4 8.2" fill="none" stroke="#1565C0" strokeWidth="1.3" strokeLinecap="round" />
+        </svg>
+      );
+    case 'bell':
+      return (
+        <svg {...c}>
+          <path d="M8 2.2a4 4 0 0 1 4 4v3l1.4 2H2.6L4 9.2v-3a4 4 0 0 1 4-4z" fill="#FFCA28" stroke="#C49000" strokeWidth=".7" />
+          <circle cx="8" cy="13" r="1.4" fill="#C49000" />
+        </svg>
+      );
+    case 'mobile':
+      return (
+        <svg {...c}>
+          <rect x="4" y="1.5" width="8" height="13" rx="1.4" fill="#fff" stroke="#3F5F8F" strokeWidth="1" />
+          <rect x="5.4" y="3.2" width="5.2" height="8" fill="#BBD3F2" />
+        </svg>
+      );
+    case 'team':
+    case 'user':
+      return (
+        <svg {...c}>
+          <circle cx="8" cy="5" r="3" fill="#F4A261" stroke="#B5651D" strokeWidth=".6" />
+          <path d="M2.5 14.5c0-3.2 2.4-5 5.5-5s5.5 1.8 5.5 5z" fill={name === 'team' ? '#5C6BC0' : '#C0392B'} />
+        </svg>
+      );
+    case 'col':
+      return (
+        <svg {...c}>
+          <rect x="2" y="2" width="12" height="12" rx="1.2" fill="#fff" stroke="#7FA9D9" strokeWidth=".8" />
+          <path d="M4.2 8.2l2.4 2.4L11.8 5.4" fill="none" stroke="#43A047" strokeWidth="1.6" />
+        </svg>
+      );
+    case 'dot':
+      return (
+        <svg {...c}>
+          <circle cx="8" cy="8" r="6" fill="#E53935" stroke="#fff" strokeWidth="1.4" />
+          <circle cx="8" cy="8" r="2" fill="#fff" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
 
 /* ------------------------------ the reading pane ------------------------------ */
 

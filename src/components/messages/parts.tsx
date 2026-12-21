@@ -591,8 +591,19 @@ export function ThreadButton({ coll, id, label }: { coll: string; id: string; la
       aria-label={count ? `${count} messages about ${id}` : `Message about ${id}`}
       onClick={open}
     >
-      <MIcon name="chat" size={14} />
-      {label && <span>Messages</span>}
+      {label ? (
+        <svg width="24" height="22" viewBox="0 0 16 16" aria-hidden="true">
+          <ellipse cx="7" cy="8.5" rx="6.2" ry="4.6" fill="#64B5F6" stroke="#1565C0" strokeWidth=".7" />
+          <circle cx="4.4" cy="8.5" r=".9" fill="#fff" />
+          <circle cx="7" cy="8.5" r=".9" fill="#fff" />
+          <circle cx="9.6" cy="8.5" r=".9" fill="#fff" />
+          <circle cx="12.4" cy="4" r="3.2" fill="#43A047" />
+          <path d="M12.4 2.3v3.4M10.7 4h3.4" stroke="#fff" strokeWidth="1.2" />
+        </svg>
+      ) : (
+        <MIcon name="chat" size={14} />
+      )}
+      {label && <span>Comments</span>}
       {count > 0 && <b>{count}</b>}
     </button>
   );
