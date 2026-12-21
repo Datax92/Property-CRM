@@ -8,6 +8,7 @@ import { PAGE_META } from '../../lib/constants';
 import { FLAGS, flagOf, type FlagId, type Message } from '../../lib/messages';
 import { findRecord, kindOf } from '../../lib/record-links';
 import * as M from '../../lib/re-data';
+import { RecordShot } from './RecordShot';
 import { Avatar, dayGroup, FlagMark, FlagPicker, fullTime, listTime, MessageCard, MIcon, StatusTag } from './parts';
 
 type Folder = 'inbox' | 'unread' | 'pending' | 'flagged' | 'approvals' | 'sent' | 'archived' | 'all';
@@ -29,16 +30,39 @@ const PAGE = 150;
 /* The grid's columns, as in the ERP's notification box. Widths can be dragged and kept with Save Layout. */
 const COLS: { key: string; label: string; icon: string; w: number }[] = [
   { key: 'pick', label: '', icon: '', w: 34 },
-  { key: 'flag', label: 'Flag', icon: 'flag', w: 64 },
-  { key: 'module', label: 'Module', icon: 'col', w: 96 },
-  { key: 'company', label: 'Company', icon: 'col', w: 136 },
-  { key: 'subject', label: 'Subject', icon: 'col', w: 184 },
-  { key: 'from', label: 'From', icon: 'user', w: 106 },
-  { key: 'record', label: 'Record #', icon: 'col', w: 84 },
-  { key: 'to', label: 'To', icon: 'user', w: 96 },
-  { key: 'time', label: 'Date', icon: 'col', w: 162 },
+  { key: 'flag', label: 'Flag', icon: 'flag', w: 50 },
+  { key: 'from', label: 'From', icon: 'user', w: 110 },
+  { key: 'to', label: 'To', icon: 'user', w: 80 },
+  { key: 'time', label: 'Date Received', icon: 'col', w: 166 },
+  { key: 'module', label: 'Module', icon: 'col', w: 80 },
+  { key: 'subject', label: 'Subject', icon: 'col', w: 190 },
+  { key: 'about', label: 'About', icon: 'col', w: 150 },
+  { key: 'status', label: 'Status', icon: 'col', w: 104 },
+  { key: 'company', label: 'Company', icon: 'col', w: 100 },
 ];
-const LAYOUT_KEY = 'mx-erp-layout';
+const LAYOUT_KEY = 'mx-erp-layout2';
+/* How the box looks: font size, room between rows and colours (the Appearance buttons). */
+const VIEW_KEY = 'mx-erp-view';
+const FONT_SIZES = [
+  ['s', 'Small'],
+  ['m', 'Normal'],
+  ['l', 'Large'],
+  ['xl', 'Extra large'],
+] as const;
+const SPACINGS = [
+  ['tight', 'Compact'],
+  ['m', 'Normal'],
+  ['wide', 'Wide'],
+  ['xwide', 'Extra wide'],
+] as const;
+const THEMES = [
+  ['blue', 'Office blue'],
+  ['silver', 'Silver'],
+  ['green', 'Green'],
+  ['maroon', 'Maroon'],
+] as const;
+type View = { fs: string; sp: string; th: string };
+const VIEW0: View = { fs: 'm', sp: 'm', th: 'blue' };
 const COMPANY = String((M as any).COMPANY_SHORT || (M as any).COMPANY || '');
 
 const isTyping = (t: EventTarget | null) => {
@@ -109,6 +133,46 @@ export function MessagesPage() {
       /* private browsing */
     }
   };
+  /* ---------- appearance: font size, row spacing, colours ---------- */
+  const [view, setView] = useState<View>(VIEW0);
+  const [viewOpen, setViewOpen] = useState(false);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem(VIEW_KEY) || 'null');
+      if (v && typeof v === 'object') setView({ ...VIEW0, ...v });
+    } catch {
+      /* a broken saved look is ignored */
+    }
+  }, []);
+  const changeView = (patch: Partial<View>) =>
+    setView((v) => {
+      const next = { ...v, ...patch };
+      try {
+        window.localStorage.setItem(VIEW_KEY, JSON.stringify(next));
+      } catch {
+        /* private browsing */
+      }
+      return next;
+    });
+  const stepFont = (d: number) => {
+    const i = FONT_SIZES.findIndex(([k]) => k === view.fs);
+    const j = Math.max(0, Math.min(FONT_SIZES.length - 1, (i < 0 ? 1 : i) + d));
+    changeView({ fs: FONT_SIZES[j][0] });
+  };
+  useEffect(() => {
+    if (!viewOpen) return;
+    const shut = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('.erp-look')) setViewOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setViewOpen(false);
+    window.addEventListener('mousedown', shut);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('mousedown', shut);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [viewOpen]);
+
   /* ---------- column widths and Save Layout ---------- */
   const [cols, setCols] = useState<number[]>(() => COLS.map((c) => c.w));
   useEffect(() => {
@@ -427,6 +491,47 @@ export function MessagesPage() {
     });
   };
 
+  // The message window: the message on the left half, the record it is about on the right.
+  const recMsg = selected ? (selected.recordColl && selected.recordId ? selected : threadOf(selected.threadId).find((x) => x.recordColl && x.recordId) || null) : null;
+  const winRef = useRef<HTMLDivElement | null>(null);
+  const [winSplit, setWinSplit] = useState(50);
+  useEffect(() => {
+    try {
+      const v = Number(window.localStorage.getItem('mx-win-split'));
+      if (v >= 25 && v <= 75) setWinSplit(v);
+    } catch {
+      /* private browsing */
+    }
+  }, []);
+  const saveWinSplit = (v: number) => {
+    setWinSplit(v);
+    try {
+      window.localStorage.setItem('mx-win-split', String(Math.round(v)));
+    } catch {
+      /* private browsing */
+    }
+  };
+  const startWinSplit = (e: React.PointerEvent) => {
+    const box = winRef.current;
+    if (!box) return;
+    e.preventDefault();
+    const r = box.getBoundingClientRect();
+    let v = winSplit;
+    const move = (ev: PointerEvent) => {
+      v = Math.max(25, Math.min(75, ((ev.clientX - r.left) / r.width) * 100));
+      setWinSplit(v);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.classList.remove('mx-resizing');
+      saveWinSplit(v);
+    };
+    document.body.classList.add('mx-resizing');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
   const unreadN = counts.unread;
   const pendingN = counts.pending;
   const target = markable.length ? markable : selected && selected.participants.includes(uid) ? [selected.id] : [];
@@ -434,7 +539,7 @@ export function MessagesPage() {
   const layoutStyle = { gridTemplateColumns: cols.map((c) => `${c}px`).join(' ') } as React.CSSProperties;
 
   return (
-    <div className="page erp">
+    <div className={`page erp erp-th-${view.th} erp-fs-${view.fs} erp-sp-${view.sp}`}>
       {error && (
         <div className="note bad mx-note" role="alert">
           <div>
@@ -500,6 +605,75 @@ export function MessagesPage() {
                 <ErpIc name="bell" /> Desktop alerts
               </button>
             )}
+          </div>
+          <div className="erp-bar erp-bar2 erp-bar3" aria-label="Appearance">
+            <span className="erp-look">
+              <button type="button" className={viewOpen ? 'on' : ''} onClick={() => setViewOpen((o) => !o)} aria-expanded={viewOpen} title="Font size, room between rows and colours">
+                <ErpIc name="look" /> Appearance
+              </button>
+              {viewOpen && (
+                <div className="erp-look-pop" role="dialog" aria-label="Appearance">
+                  <b>Font size</b>
+                  <div className="erp-look-row">
+                    {FONT_SIZES.map(([k, l]) => (
+                      <button key={k} type="button" aria-pressed={view.fs === k} onClick={() => changeView({ fs: k })}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                  <b>Spacing between message rows</b>
+                  <div className="erp-look-row">
+                    {SPACINGS.map(([k, l]) => (
+                      <button key={k} type="button" aria-pressed={view.sp === k} onClick={() => changeView({ sp: k })}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                  <b>Colours</b>
+                  <div className="erp-look-row">
+                    {THEMES.map(([k, l]) => (
+                      <button key={k} type="button" aria-pressed={view.th === k} onClick={() => changeView({ th: k })}>
+                        <i className={`erp-sw erp-sw-${k}`} aria-hidden="true" /> {l}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="erp-look-row">
+                    <button type="button" onClick={() => changeView(VIEW0)}>
+                      Back to standard
+                    </button>
+                  </div>
+                </div>
+              )}
+            </span>
+            <span className="erp-bgroup" title="Font size">
+              <ErpIc name="font" /> Font Size
+              <button type="button" onClick={() => stepFont(-1)} disabled={view.fs === FONT_SIZES[0][0]} aria-label="Smaller text">
+                A−
+              </button>
+              <button type="button" onClick={() => stepFont(1)} disabled={view.fs === FONT_SIZES[FONT_SIZES.length - 1][0]} aria-label="Larger text">
+                A+
+              </button>
+            </span>
+            <label className="erp-bgroup" title="Room between message rows">
+              <ErpIc name="rows" /> Spacing
+              <select className="erp-sel" value={view.sp} onChange={(e) => changeView({ sp: e.target.value })} aria-label="Spacing between message rows">
+                {SPACINGS.map(([k, l]) => (
+                  <option key={k} value={k}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="erp-bgroup" title="Colours of the message box">
+              <ErpIc name="colors" /> Colours
+              <select className="erp-sel" value={view.th} onChange={(e) => changeView({ th: e.target.value })} aria-label="Colours">
+                {THEMES.map(([k, l]) => (
+                  <option key={k} value={k}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           <div className="erp-filters">
@@ -727,7 +901,7 @@ export function MessagesPage() {
             }
           }}
         >
-          <section className="mx-pane panel full erp-win" aria-label="Message">
+          <section className={`mx-pane panel full erp-win ${recMsg ? 'erp-win-wide' : ''}`} aria-label="Message">
             <div className="erp-win-cap">
               <span>
                 <ErpIc name="unread" /> {selected.subject || '(no subject)'}
@@ -736,23 +910,48 @@ export function MessagesPage() {
                 ×
               </button>
             </div>
-            <Reading
-              key={selected.threadId}
-              m={selected}
-              full={full}
-              onFull={() => setFull(false)}
-              onBack={() => setFull(false)}
-              onReply={(all) => reply(selected, all)}
-              onForward={() => forward(selected)}
-              onArchive={() => archive([selected.id], !stateOf(selected).archived)}
-              onUnread={() => {
-                markUnread([selected.id]);
-                setSelId(null);
-              }}
-              onOpenRecord={hasRecords ? () => openRecord(selected) : undefined}
-              onSelect={setSelId}
-              settle={settle}
-            />
+            <div className={`erp-win-body ${recMsg ? 'split' : ''}`} ref={winRef} style={recMsg ? { gridTemplateColumns: `minmax(320px, ${winSplit}fr) 6px minmax(280px, ${100 - winSplit}fr)` } : undefined}>
+              <div className="erp-win-msg">
+                <Reading
+                  key={selected.threadId}
+                  m={selected}
+                  full={full}
+                  onFull={() => setFull(false)}
+                  onBack={() => setFull(false)}
+                  onReply={(all) => reply(selected, all)}
+                  onForward={() => forward(selected)}
+                  onArchive={() => archive([selected.id], !stateOf(selected).archived)}
+                  onUnread={() => {
+                    markUnread([selected.id]);
+                    setSelId(null);
+                  }}
+                  onOpenRecord={hasRecords ? () => openRecord(selected) : undefined}
+                  onSelect={setSelId}
+                  settle={settle}
+                />
+              </div>
+              {recMsg && (
+                <>
+                  <div className="erp-grip" role="separator" aria-orientation="vertical" aria-label="Drag to share the window between the message and the record" title="Drag · double-click for half and half" onPointerDown={startWinSplit} onDoubleClick={() => saveWinSplit(50)} />
+                  <div className="erp-win-rec">
+                    <RecordShot
+                      coll={recMsg.recordColl as string}
+                      id={recMsg.recordId as string}
+                      label={recMsg.recordLabel}
+                      onClose={() => setFull(false)}
+                      onOpen={
+                        hasRecords
+                          ? () => {
+                              setFull(false);
+                              openRecord(recMsg);
+                            }
+                          : undefined
+                      }
+                    />
+                  </div>
+                </>
+              )}
+            </div>
           </section>
         </div>
       )}
@@ -767,6 +966,17 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export function erpTime(d: Date) {
   const h = d.getHours();
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${h % 12 || 12}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/** The Status column: where an approval or action stands, else pending / read. */
+function rowStatus(m: Message, s: any, uid: string): { t: string; c: string } | null {
+  if (m.status === 'Approved' || m.status === 'Done') return { t: m.status, c: 'ok' };
+  if (m.status === 'Rejected') return { t: 'Rejected', c: 'bad' };
+  if (m.status === 'Pending approval') return { t: 'Under Approval', c: 'wait' };
+  if (m.status === 'Open') return { t: 'Action Needed', c: 'wait' };
+  if (s.pending) return { t: 'Pending', c: 'wait' };
+  if (m.fromUid === uid) return { t: 'Sent', c: '' };
+  return s.read ? { t: 'Read', c: '' } : { t: 'Unread', c: 'new' };
 }
 
 const Row = React.memo(function Row({
@@ -800,6 +1010,7 @@ const Row = React.memo(function Row({
   const fromCell = mineSent ? m.toUids.map((u) => nameOf(u, m)).join(', ') : m.fromName;
   const toCell = mineSent ? m.ccUids.map((u) => nameOf(u, m)).join(', ') : [...m.toUids, ...m.ccUids].map((u) => nameOf(u, m)).join(', ');
   const f = flagOf(s.flag);
+  const st = rowStatus(m, s, uid);
   return (
     <div
       className={`erp-row ${unread ? 'unread' : ''} ${on ? 'on' : ''} ${picked ? 'picked' : ''}`}
@@ -833,17 +1044,18 @@ const Row = React.memo(function Row({
         )}
         {s.pending && <span className="erp-pend" title="Pending">P</span>}
       </span>
+      <span className="erp-c">{fromCell || '—'}</span>
+      <span className="erp-c">{toCell}</span>
+      <span className="erp-c erp-c-t">{erpTime(m.createdAt)}</span>
       <span className="erp-c">{m.module || (m.kind === 'approval' ? 'Approval' : m.kind === 'action' ? 'Action' : 'General')}</span>
-      <span className="erp-c">{company}</span>
       <span className="erp-c" title={m.subject}>
         {m.subject || '(no subject)'}
       </span>
-      <span className="erp-c">{fromCell || '—'}</span>
-      <span className="erp-c" title={m.recordLabel}>
-        {m.recordId || ''}
+      <span className="erp-c" title={m.recordLabel || ''}>
+        {m.recordLabel || m.recordId || ''}
       </span>
-      <span className="erp-c">{toCell}</span>
-      <span className="erp-c erp-c-t">{erpTime(m.createdAt)}</span>
+      <span className="erp-c">{st && <span className={`erp-st ${st.c}`}>{st.t}</span>}</span>
+      <span className="erp-c">{company}</span>
     </div>
   );
 });
@@ -1080,6 +1292,37 @@ export function ErpIc({ name }: { name: string }) {
           <rect x="1.5" y="3.5" width="13" height="9" rx="1" fill={name === 'unread' ? '#FFE08A' : '#FFD27F'} stroke="#C29012" strokeWidth=".8" />
           <path d="M2 4.2L8 8.6l6-4.4" fill="none" stroke="#9C6F00" strokeWidth=".9" />
           {name === 'pending' && <circle cx="12.5" cy="11.5" r="3" fill="#43A047" />}
+        </svg>
+      );
+    case 'look':
+      return (
+        <svg {...c}>
+          <rect x="1.5" y="2" width="13" height="11" rx="1" fill="#fff" stroke="#3F69AE" strokeWidth=".9" />
+          <rect x="1.5" y="2" width="13" height="3" fill="#6B93D0" />
+          <rect x="3" y="7" width="4" height="4.5" fill="#F7C948" />
+          <path d="M8.5 7.5h4.5M8.5 9.5h4.5M8.5 11.5h3" stroke="#3F5F8F" strokeWidth=".9" />
+        </svg>
+      );
+    case 'font':
+      return (
+        <svg {...c}>
+          <path d="M1.5 13L5 3h1.4l3.5 10M3 9.5h5" fill="none" stroke="#15325C" strokeWidth="1.5" />
+          <path d="M10 13l2.3-6.5h.9L15.5 13M11 11h3.5" fill="none" stroke="#1F5FBF" strokeWidth="1.2" />
+        </svg>
+      );
+    case 'rows':
+      return (
+        <svg {...c}>
+          <path d="M5 3h9.5M5 8h9.5M5 13h9.5" stroke="#3F5F8F" strokeWidth="1.3" />
+          <path d="M2.5 2v12M1 3.5l1.5-1.5L4 3.5M1 12.5L2.5 14 4 12.5" fill="none" stroke="#2E7D32" strokeWidth="1.1" />
+        </svg>
+      );
+    case 'colors':
+      return (
+        <svg {...c}>
+          <circle cx="5.5" cy="6" r="3.6" fill="#E53935" opacity=".85" />
+          <circle cx="10.5" cy="6" r="3.6" fill="#1E88E5" opacity=".85" />
+          <circle cx="8" cy="10.2" r="3.6" fill="#43A047" opacity=".85" />
         </svg>
       );
     case 'refresh':

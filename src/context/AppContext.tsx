@@ -1355,7 +1355,7 @@ export function editFormFor(coll: string, rec?: any): string | null {
 }
 
 /** Form values for a saved record: each field takes the stored value of the same name. */
-function editValues(id: string, rec: any) {
+export function editValues(id: string, rec: any) {
   const F = FORMS_DEF[id];
   const v = formDefaults(id);
   F.fields.forEach((fd: any) => {
