@@ -300,14 +300,14 @@ export function HomePage() {
             <div key={s.id} className="shortcut-wrap">
               <button type="button" className={`shortcut sc-v${i % 3}`} onClick={() => runShortcut(s)}>
                 <span className="sc-ic">
-                  <AppIcon name={s.icon} size={30} />
+                  <AppIcon name={s.icon} size={22} />
                 </span>
                 <span className="sc-t">
                   <b>{s.label}</b>
                   <small>{s.sub}</small>
                 </span>
                 <span className="sc-plus">
-                  <Icon name="plus" />
+                  <Icon name={s.go ? 'next' : 'plus'} />
                 </span>
               </button>
               {editing && (

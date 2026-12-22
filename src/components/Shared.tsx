@@ -506,6 +506,12 @@ export function DataTable<T extends { id?: string }>({
           <table className="tbl">
             <thead>
               <tr>
+                {(editable || deletable) && <th data-noexport="1" data-noprint="1" aria-label="Edit or delete" />}
+                {attach && (
+                  <th data-noexport="1" data-noprint="1">
+                    Files &amp; messages
+                  </th>
+                )}
                 {cols.map((c) => (
                   <th key={c.key} {...headProps(c.key, c.a === 'r' ? 'r' : '')}>
                     <button type="button" onClick={() => setSort(c.key)}>
@@ -514,12 +520,6 @@ export function DataTable<T extends { id?: string }>({
                     </button>
                   </th>
                 ))}
-                {(editable || deletable) && <th data-noexport="1" data-noprint="1" aria-label="Edit or delete" />}
-                {attach && (
-                  <th data-noexport="1" data-noprint="1">
-                    Files
-                  </th>
-                )}
               </tr>
             </thead>
             <tbody>
@@ -527,14 +527,6 @@ export function DataTable<T extends { id?: string }>({
                 const isFresh = r.id && fresh.indexOf(r.id) >= 0;
                 return (
                   <tr key={r.id || rIdx} className={isFresh ? 'fresh' : ''}>
-                    {cols.map((c) => {
-                      const v = c.render ? c.render(r) : (r as any)[c.key];
-                      return (
-                        <td key={c.key} className={`${c.a === 'r' ? 'r' : ''} ${c.cls || ''}`}>
-                          {v}
-                        </td>
-                      );
-                    })}
                     {(editable || deletable) && (
                       <td data-noexport="1" data-noprint="1" className="nowrap">
                         {!r.id ? null : confirmId === r.id ? (
@@ -580,6 +572,14 @@ export function DataTable<T extends { id?: string }>({
                         ) : null}
                       </td>
                     )}
+                    {cols.map((c) => {
+                      const v = c.render ? c.render(r) : (r as any)[c.key];
+                      return (
+                        <td key={c.key} className={`${c.a === 'r' ? 'r' : ''} ${c.cls || ''}`}>
+                          {v}
+                        </td>
+                      );
+                    })}
                   </tr>
                 );
               })}
@@ -587,6 +587,8 @@ export function DataTable<T extends { id?: string }>({
             {totals && (
               <tfoot>
                 <tr>
+                  {(editable || deletable) && <td data-noexport="1" data-noprint="1" />}
+                  {attach && <td data-noexport="1" data-noprint="1" />}
                   {cols.map((c, i) => {
                     if (i === Math.max(0, cols.findIndex((x) => !x.sum && !x.total))) return <td key={c.key}>Total · {M.fmtNum(data.length)} rows</td>;
                     if (c.total) return <td key={c.key} className={c.a === 'r' ? 'r' : undefined}>{c.total(data)}</td>;
@@ -598,8 +600,6 @@ export function DataTable<T extends { id?: string }>({
                       </td>
                     );
                   })}
-                  {(editable || deletable) && <td data-noexport="1" data-noprint="1" />}
-                  {attach && <td data-noexport="1" data-noprint="1" />}
                 </tr>
               </tfoot>
             )}
@@ -635,6 +635,48 @@ export function DataTable<T extends { id?: string }>({
   );
 }
 
+/* Zoom in or out on a module's page; each module keeps its own zoom in this browser. */
+const ZOOMS = [60, 70, 80, 90, 100, 110, 125, 140, 160];
+function useZoom(page: string): [number, (z: number) => void] {
+  const key = `page-zoom:${page}`;
+  const [zoom, set] = useState(100);
+  useEffect(() => {
+    try {
+      const v = Number(window.localStorage.getItem(key));
+      set(ZOOMS.includes(v) ? v : 100);
+    } catch {
+      set(100);
+    }
+  }, [key]);
+  const setZoom = (z: number) => {
+    set(z);
+    try {
+      if (z === 100) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, String(z));
+    } catch {
+      /* private browsing */
+    }
+  };
+  return [zoom, setZoom];
+}
+
+export function ZoomControl({ zoom, setZoom }: { zoom: number; setZoom: (z: number) => void }) {
+  const i = ZOOMS.indexOf(zoom);
+  return (
+    <span className="pzoom-ctl" data-noprint="1" role="group" aria-label="Zoom">
+      <button type="button" onClick={() => setZoom(ZOOMS[Math.max(0, i - 1)])} disabled={i <= 0} title="Zoom out" aria-label="Zoom out">
+        −
+      </button>
+      <button type="button" className="pzoom-v" onClick={() => setZoom(100)} title="Back to 100%">
+        {zoom}%
+      </button>
+      <button type="button" onClick={() => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, i + 1)])} disabled={i >= ZOOMS.length - 1} title="Zoom in" aria-label="Zoom in">
+        +
+      </button>
+    </span>
+  );
+}
+
 export function PageShell({
   title,
   u,
@@ -655,6 +697,8 @@ export function PageShell({
   toolProps?: { search?: boolean; filters?: boolean; period?: boolean };
   children: React.ReactNode;
 }) {
+  const { page } = useApp();
+  const [zoom, setZoom] = useZoom(page);
   return (
     <div className="page">
       <PrintHead title={title} />
@@ -669,6 +713,7 @@ export function PageShell({
             {title}
             {u && <span className="u">{u}</span>}
             <ModuleThreadButton />
+            <ZoomControl zoom={zoom} setZoom={setZoom} />
           </h1>
           {p && <p>{p}</p>}
         </div>
@@ -679,7 +724,9 @@ export function PageShell({
         )}
         {tools && <Toolbar {...toolProps} />}
       </div>
-      {children}
+      <div className="pzoom" style={zoom !== 100 ? ({ zoom: zoom / 100 } as React.CSSProperties) : undefined}>
+        {children}
+      </div>
     </div>
   );
 }

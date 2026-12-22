@@ -19,6 +19,8 @@ export interface Look {
   shortcuts: string[];
   /** The colour behind every page (not the home wallpaper). */
   pageBg?: string;
+  /** Set once the Messages shortcut has been put first (client list, Dec 2026). */
+  scMsg?: boolean;
 }
 
 /** Backgrounds for the working pages, drawn from the theme's colours so every theme matches. */
@@ -130,6 +132,7 @@ export interface ShortcutDef {
 }
 
 export const SHORTCUTS: ShortcutDef[] = [
+  { id: 'messages', label: 'Messages', sub: 'Inbox and team messages', icon: 'messages', go: 'messages/inbox' },
   { id: 'proforma', label: 'Proforma', sub: 'Quotation for a buyer', icon: 'proforma', modal: 'proformaInvoice' },
   { id: 'saleInvoice', label: 'Sale Invoice', sub: 'Receipt to the buyer', icon: 'saleInvoice', modal: 'saleInvoice' },
   { id: 'purchaseInvoice', label: 'Purchase Invoice', sub: 'Payment to a seller', icon: 'purchaseInvoice', modal: 'purchaseInvoice' },
@@ -157,7 +160,8 @@ export const DEFAULT_LOOK: Look = {
   icons: 'classic',
   seed: 7,
   pageBg: 'aurora',
-  shortcuts: ['proforma', 'saleInvoice', 'purchaseInvoice'],
+  shortcuts: ['messages', 'proforma', 'saleInvoice', 'purchaseInvoice'],
+  scMsg: true,
 };
 
 export const findTheme = (id: string) => THEMES.find((t) => t.id === id);
@@ -223,6 +227,46 @@ export function uniqueTheme(hue: number, accentShift: number) {
   return { vars, name: `${name} blend` };
 }
 
+/** Hue (OKLCH degrees) and chroma of a #rrggbb colour. */
+export function hexHue(hex: string): { h: number; c: number } {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const lin = (v: number) => {
+    const x = v / 255;
+    return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+  };
+  const r = lin((n >> 16) & 255), g = lin((n >> 8) & 255), b = lin(n & 255);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return { h: ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360, c: Math.sqrt(A * A + B * B) };
+}
+
+/** A theme from two colours the person picks: the main colour and the highlight. Lightness is
+    set here, so the top bar stays dark enough for white text whatever colour is chosen. */
+export function themeFromColours(main: string, highlight: string) {
+  const a = hexHue(main), b = hexHue(highlight);
+  // A grey pick stays grey: its chroma is kept low.
+  const k = (want: number, c: number) => Math.min(want, Math.max(0.01, c * 1.2));
+  const c = (L: number, C: number, hh: number) => oklchToHex(L, C, hh);
+  const vars: Record<string, string> = {
+    '--brand': c(0.34, k(0.085, a.c), a.h),
+    '--brand-dk': c(0.25, k(0.07, a.c), a.h),
+    '--brand-2': c(0.5, k(0.13, a.c), a.h),
+    '--brand-wash': c(0.965, k(0.016, a.c), a.h),
+    '--brand-edge': c(0.87, k(0.04, a.c), a.h),
+    '--hl': c(0.66, k(0.15, b.c), b.h),
+    '--hl-dk': c(0.5, k(0.14, b.c), b.h),
+    '--paper': c(0.985, k(0.004, a.c), a.h),
+    '--paper-2': c(0.955, k(0.008, a.c), a.h),
+    '--wp-a': c(0.5, k(0.13, a.c), a.h),
+    '--wp-b': c(0.68, k(0.14, b.c), b.h),
+    '--wp-c': c(0.78, k(0.08, a.c), (a.h + 60) % 360),
+  };
+  return { vars, name: 'My colours' };
+}
+
 /** Every variable a theme sets — cleared before a one-off theme's own are applied. */
 export const THEME_VARS = [
   '--brand', '--brand-dk', '--brand-2', '--brand-wash', '--brand-edge', '--hl', '--hl-dk',
@@ -273,6 +317,11 @@ export function loadLook(): Look {
       if (!ICON_PACKS.some((p) => p.id === look.icons)) look.icons = DEFAULT_LOOK.icons;
       if (!PAGE_BACKGROUNDS.some((b) => b.id === look.pageBg)) look.pageBg = DEFAULT_LOOK.pageBg;
       if (!Array.isArray(look.shortcuts)) look.shortcuts = DEFAULT_LOOK.shortcuts.slice();
+      // The Messages shortcut goes first, once; it can be removed again afterwards.
+      if (!x.scMsg) {
+        look.shortcuts = ['messages', ...look.shortcuts.filter((id) => id !== 'messages')];
+        look.scMsg = true;
+      }
       look.shortcuts = look.shortcuts.filter((id) => SHORTCUTS.some((s) => s.id === id)).slice(0, MAX_SHORTCUTS);
       return look;
     }

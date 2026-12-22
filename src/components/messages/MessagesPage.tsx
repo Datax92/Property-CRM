@@ -25,7 +25,7 @@ const EMPTY: Record<Folder, { h: string; p: string }> = {
   all: { h: 'No messages yet', p: 'Every message on the team will be listed here.' },
 };
 
-const PAGE = 150;
+const PAGE = 50;
 
 /* The grid's columns, as in the ERP's notification box. Widths can be dragged and kept with Save Layout. */
 const COLS: { key: string; label: string; icon: string; w: number }[] = [
@@ -34,13 +34,13 @@ const COLS: { key: string; label: string; icon: string; w: number }[] = [
   { key: 'from', label: 'From', icon: 'user', w: 110 },
   { key: 'to', label: 'To', icon: 'user', w: 80 },
   { key: 'time', label: 'Date Received', icon: 'col', w: 166 },
-  { key: 'module', label: 'Module', icon: 'col', w: 80 },
-  { key: 'subject', label: 'Subject', icon: 'col', w: 190 },
-  { key: 'about', label: 'About', icon: 'col', w: 150 },
+  { key: 'module', label: 'Module', icon: 'col', w: 100 },
+  { key: 'subject', label: 'Subject', icon: 'col', w: 180 },
+  { key: 'about', label: 'About', icon: 'col', w: 140 },
   { key: 'status', label: 'Status', icon: 'col', w: 104 },
   { key: 'company', label: 'Company', icon: 'col', w: 100 },
 ];
-const LAYOUT_KEY = 'mx-erp-layout2';
+const LAYOUT_KEY = 'mx-erp-layout3';
 /* How the box looks: font size, room between rows and colours (the Appearance buttons). */
 const VIEW_KEY = 'mx-erp-view';
 const FONT_SIZES = [
@@ -60,9 +60,27 @@ const THEMES = [
   ['silver', 'Silver'],
   ['green', 'Green'],
   ['maroon', 'Maroon'],
+  ['teal', 'Teal'],
+  ['purple', 'Purple'],
+  ['orange', 'Orange'],
+  ['navy', 'Navy'],
+  ['rose', 'Rose'],
+  ['gold', 'Gold'],
+  ['graphite', 'Graphite'],
+  ['custom', 'My colours'],
 ] as const;
-type View = { fs: string; sp: string; th: string };
-const VIEW0: View = { fs: 'm', sp: 'm', th: 'blue' };
+type View = { fs: string; sp: string; th: string; base: string; hl: string };
+const VIEW0: View = { fs: 'm', sp: 'm', th: 'blue', base: '#3F69AE', hl: '#FFD465' };
+const isHex = (x: any) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
+
+/** Each module gets its own colour in the list, so they are told apart at a glance. */
+const MODULE_HUES: Record<string, number> = { Property: 210, Sale: 145, Invoice: 175, Task: 265, 'Project plan': 290, Agent: 30, Commission: 45, Loan: 330, Expense: 0, Bill: 15, Salary: 190, Income: 120, Transaction: 225, Tax: 350, Zakat: 160, 'Cost sheet': 60, General: 220, Approval: 35, Action: 20 };
+function moduleHue(name: string) {
+  if (name in MODULE_HUES) return MODULE_HUES[name];
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return h;
+}
 const COMPANY = String((M as any).COMPANY_SHORT || (M as any).COMPANY || '');
 
 const isTyping = (t: EventTarget | null) => {
@@ -81,6 +99,11 @@ export function MessagesPage() {
   const [q, setQ] = useState('');
   const [readFilter, setReadFilter] = useState<'all' | 'unread' | 'read'>('all');
   const [moduleFilter, setModuleFilter] = useState('');
+  const [fromQ, setFromQ] = useState('');
+  // Messages opened here stay in the list until the folder or filter changes, even once read
+  // (in Unread they would otherwise vanish the moment they are clicked).
+  const [stay, setStay] = useState<string[]>([]);
+  useEffect(() => setStay([]), [readFilter]);
   const [approvalView, setApprovalView] = useState<'waiting' | 'mine' | 'every'>('waiting');
   const [picked, setPicked] = useState<string[]>([]);
   const [selId, setSelId] = useState<string | null>(null);
@@ -139,7 +162,7 @@ export function MessagesPage() {
   useEffect(() => {
     try {
       const v = JSON.parse(window.localStorage.getItem(VIEW_KEY) || 'null');
-      if (v && typeof v === 'object') setView({ ...VIEW0, ...v });
+      if (v && typeof v === 'object') setView({ ...VIEW0, ...v, base: isHex(v.base) ? v.base : VIEW0.base, hl: isHex(v.hl) ? v.hl : VIEW0.hl });
     } catch {
       /* a broken saved look is ignored */
     }
@@ -220,6 +243,7 @@ export function MessagesPage() {
     setPicked([]);
     setLimit(PAGE);
     setCollapsed([]);
+    setStay([]);
     if (keepSel.current) keepSel.current = false;
     else {
       setSelId(null);
@@ -263,17 +287,33 @@ export function MessagesPage() {
     [folder, uid, isInbox, approvalView]
   );
 
-  const base = useMemo(() => (folder === 'all' ? messages : mine).filter(inFolder), [folder, messages, mine, inFolder]);
+  const base = useMemo(() => (folder === 'all' ? messages : mine).filter((m) => inFolder(m) || stay.includes(m.id)), [folder, messages, mine, inFolder, stay]);
 
+  // Names for the From search: everyone who sent (or, in Sent, received) a message in this folder.
+  const people = useMemo(() => {
+    const set = new Set<string>();
+    base.forEach((m) => {
+      if (folder === 'sent' || m.fromUid === uid) m.toUids.forEach((u) => set.add(nameOf(u, m)));
+      else set.add(m.fromName);
+    });
+    return Array.from(set).filter(Boolean).sort();
+  }, [base, folder, uid, nameOf]);
   const modules = useMemo(() => Array.from(new Set(base.map((m) => m.module).filter(Boolean))).sort(), [base]);
 
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
+    const who = fromQ.trim().toLowerCase();
     return base.filter((m) => {
       const s = m.state[uid] || {};
-      if (readFilter === 'unread' && (s.read || m.fromUid === uid)) return false;
-      if (readFilter === 'read' && !(s.read || m.fromUid === uid)) return false;
+      const kept = stay.includes(m.id);
+      if (readFilter === 'unread' && (s.read || m.fromUid === uid) && !kept) return false;
+      if (readFilter === 'read' && !(s.read || m.fromUid === uid) && !kept) return false;
       if (moduleFilter && m.module !== moduleFilter) return false;
+      if (who) {
+        // In Sent the From column shows who it went to.
+        const hay = folder === 'sent' || m.fromUid === uid ? m.toUids.map((u) => nameOf(u, m)).join(' ') : m.fromName;
+        if (!hay.toLowerCase().includes(who)) return false;
+      }
       if (!needle) return true;
       return (
         m.subject.toLowerCase().includes(needle) ||
@@ -284,15 +324,15 @@ export function MessagesPage() {
         Object.values(m.names).some((n) => String(n).toLowerCase().includes(needle))
       );
     });
-  }, [base, q, readFilter, moduleFilter, uid]);
+  }, [base, q, fromQ, readFilter, moduleFilter, uid, stay, folder, nameOf]);
 
   const shown = useMemo(() => rows.slice(0, limit), [rows, limit]);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const groups = useMemo(() => {
     const out: { key: string; items: Message[] }[] = [];
     const now = new Date();
-    // Oldest at the top and the newest at the bottom, as in the ERP's notification box.
-    for (const m of shown.slice().reverse()) {
+    // The newest at the top, the older ones below (as the client asked).
+    for (const m of shown) {
       const key = dayGroup(m.createdAt, now);
       const last = out[out.length - 1];
       if (last && last.key === key) last.items.push(m);
@@ -327,6 +367,7 @@ export function MessagesPage() {
   useEffect(() => {
     if (!selected || !uid) return;
     const thread = threadOf(selected.threadId);
+    if (!(selected.state[uid] || {}).read) setStay((k) => (k.includes(selected.id) ? k : [...k, selected.id]));
     // Once read, a message may be asked for again (e.g. marked unread on another device).
     thread.forEach((m) => (m.state[uid] || {}).read && asked.current.delete(m.id));
     const unread = thread
@@ -398,6 +439,7 @@ export function MessagesPage() {
         setSelId(rest[Math.min(i, rest.length - 1)] || null);
       }
       setPicked((p) => p.filter((x) => !ids.includes(x)));
+      setStay((k) => k.filter((x) => !ids.includes(x)));
       return mark(ids, { archived: on }, on ? (ids.length === 1 ? 'Archived' : `${ids.length} archived`) : ids.length === 1 ? 'Moved to the inbox' : `${ids.length} moved back`);
     },
     [mark, selId, visibleIds, folder]
@@ -468,27 +510,29 @@ export function MessagesPage() {
 
   const others = members.filter((x) => x.uid !== uid && x.active).length;
 
-  // The newest messages are at the bottom: the list opens scrolled down to them.
-  const scrolledFor = useRef('');
-  useEffect(() => {
-    if (!ready || scrolledFor.current === folder) return;
-    scrolledFor.current = folder;
-    requestAnimationFrame(() => {
-      const el = listRef.current;
-      if (el) el.scrollTop = el.scrollHeight;
-    });
-  }, [ready, folder, rows.length]);
-
   const refresh = () => {
     setQ('');
     setReadFilter('all');
     setModuleFilter('');
+    setFromQ('');
     setLimit(PAGE);
     setCollapsed([]);
+    setStay([]);
     requestAnimationFrame(() => {
       const el = listRef.current;
-      if (el) el.scrollTop = el.scrollHeight;
+      if (el) el.scrollTop = 0;
     });
+  };
+  const loadMore = () => {
+    if (rows.length > limit) {
+      const n = Math.min(rows.length, limit + PAGE);
+      setLimit(limit + PAGE);
+      toast(`Showing ${n} of ${rows.length} messages`);
+    } else toast(`All ${rows.length} message${rows.length === 1 ? ' is' : 's are'} shown`);
+  };
+  const loadAll = () => {
+    setLimit(Number.MAX_SAFE_INTEGER);
+    toast(`All ${rows.length} message${rows.length === 1 ? ' is' : 's are'} shown`);
   };
 
   // The message window: the message on the left half, the record it is about on the right.
@@ -539,7 +583,10 @@ export function MessagesPage() {
   const layoutStyle = { gridTemplateColumns: cols.map((c) => `${c}px`).join(' ') } as React.CSSProperties;
 
   return (
-    <div className={`page erp erp-th-${view.th} erp-fs-${view.fs} erp-sp-${view.sp}`}>
+    <div
+      className={`page erp erp-th-${view.th} erp-fs-${view.fs} erp-sp-${view.sp}`}
+      style={view.th === 'custom' ? ({ '--e-base': view.base, '--e-hl': view.hl } as React.CSSProperties) : undefined}
+    >
       {error && (
         <div className="note bad mx-note" role="alert">
           <div>
@@ -569,6 +616,9 @@ export function MessagesPage() {
             <button type="button" role="tab" aria-selected={folder === 'inbox'} className={folder === 'inbox' ? 'on' : ''} onClick={() => goto('messages/inbox')}>
               <ErpIc name="inbox" /> Inbox
             </button>
+            <button type="button" role="tab" aria-selected={folder === 'sent'} className={folder === 'sent' ? 'on' : ''} onClick={() => goto('messages/sent')}>
+              <ErpIc name="sent" /> Sent
+            </button>
             <button type="button" onClick={saveLayout} title="Keep the column widths and the size of the panels">
               <ErpIc name="save" /> Save Layout
             </button>
@@ -580,9 +630,6 @@ export function MessagesPage() {
             </button>
             <button type="button" onClick={refresh} title="Clear the search and filters, and show the newest messages">
               <ErpIc name="refresh" /> Refresh
-            </button>
-            <button type="button" role="tab" aria-selected={folder === 'sent'} className={folder === 'sent' ? 'on' : ''} onClick={() => goto('messages/sent')}>
-              <ErpIc name="sent" /> Sent
             </button>
           </div>
           <div className="erp-bar erp-bar2" role="tablist" aria-label="More folders">
@@ -637,6 +684,15 @@ export function MessagesPage() {
                       </button>
                     ))}
                   </div>
+                  <b>Pick your own colours</b>
+                  <div className="erp-look-row erp-look-pick">
+                    <label>
+                      <input type="color" value={view.base} onChange={(e) => changeView({ th: 'custom', base: e.target.value })} /> Main colour
+                    </label>
+                    <label>
+                      <input type="color" value={view.hl} onChange={(e) => changeView({ th: 'custom', hl: e.target.value })} /> Highlight
+                    </label>
+                  </div>
                   <div className="erp-look-row">
                     <button type="button" onClick={() => changeView(VIEW0)}>
                       Back to standard
@@ -677,19 +733,15 @@ export function MessagesPage() {
           </div>
 
           <div className="erp-filters">
-            {folder !== 'unread' ? (
+            {folder !== 'unread' && (
               <div className="erp-rtabs" role="group" aria-label="Read or unread">
-                {(['all', 'read', 'unread'] as const).map((k) => (
+                {(['all', 'unread', 'read'] as const).map((k) => (
                   <button key={k} type="button" aria-pressed={readFilter === k} onClick={() => setReadFilter(k)}>
                     {k === 'all' ? 'All' : k === 'unread' ? 'Unread' : 'Read'}
                   </button>
                 ))}
               </div>
-            ) : (
-              <span />
             )}
-          </div>
-          <div className="erp-filters">
             <label className="erp-recv" title="Messages received, or sent by you">
               <ErpIc name="dot" />
               <select value={folder === 'sent' ? 'sent' : 'received'} onChange={(e) => goto(e.target.value === 'sent' ? 'messages/sent' : 'messages/inbox')} aria-label="Received or sent">
@@ -705,6 +757,22 @@ export function MessagesPage() {
               </select>
             )}
             <span className="spacer" />
+            <span className="erp-fromq">
+              <ErpIc name="user" />
+              <input
+                className="erp-search erp-search-from"
+                list="erp-from-list"
+                value={fromQ}
+                onChange={(e) => setFromQ(e.target.value)}
+                placeholder={folder === 'sent' ? 'Search To' : 'Search From'}
+                aria-label={folder === 'sent' ? 'Search by who it went to' : 'Search by sender'}
+              />
+              <datalist id="erp-from-list">
+                {people.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+            </span>
             <input className="erp-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Notification Box" aria-label="Search messages" />
           </div>
 
@@ -727,11 +795,6 @@ export function MessagesPage() {
               <div className="erp-empty">{q || readFilter !== 'all' || moduleFilter ? 'No messages match.' : EMPTY[folder].h}</div>
             ) : (
               <>
-                {rows.length > limit && (
-                  <button type="button" className="erp-more" onClick={() => setLimit((l) => l + PAGE)}>
-                    Load {Math.min(PAGE, rows.length - limit)} older messages
-                  </button>
-                )}
                 {groups.map((g) => {
                   const ids = g.items.map((m) => m.id);
                   const shut = collapsed.includes(g.key);
@@ -767,6 +830,11 @@ export function MessagesPage() {
                     </div>
                   );
                 })}
+                {rows.length > limit && (
+                  <button type="button" className="erp-more" onClick={loadMore}>
+                    Load {Math.min(PAGE, rows.length - limit)} older messages
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -807,10 +875,10 @@ export function MessagesPage() {
             <span className="erp-cnt">
               <ErpIc name="tick" /> Filtered <b>{rows.length}</b>
             </span>
-            <button type="button" disabled={rows.length <= limit} onClick={() => setLimit((l) => l + PAGE)}>
+            <button type="button" onClick={loadMore} title={`Show the next ${PAGE} older messages`}>
               Load
             </button>
-            <button type="button" disabled={rows.length <= limit} onClick={() => setLimit(Number.MAX_SAFE_INTEGER)}>
+            <button type="button" onClick={loadAll} title="Show every message in this folder">
               Load All
             </button>
             <button type="button" disabled={!tn} onClick={() => markUnread(target)}>
@@ -1011,6 +1079,7 @@ const Row = React.memo(function Row({
   const toCell = mineSent ? m.ccUids.map((u) => nameOf(u, m)).join(', ') : [...m.toUids, ...m.ccUids].map((u) => nameOf(u, m)).join(', ');
   const f = flagOf(s.flag);
   const st = rowStatus(m, s, uid);
+  const modName = m.module || (m.kind === 'approval' ? 'Approval' : m.kind === 'action' ? 'Action' : 'General');
   return (
     <div
       className={`erp-row ${unread ? 'unread' : ''} ${on ? 'on' : ''} ${picked ? 'picked' : ''}`}
@@ -1047,7 +1116,11 @@ const Row = React.memo(function Row({
       <span className="erp-c">{fromCell || '—'}</span>
       <span className="erp-c">{toCell}</span>
       <span className="erp-c erp-c-t">{erpTime(m.createdAt)}</span>
-      <span className="erp-c">{m.module || (m.kind === 'approval' ? 'Approval' : m.kind === 'action' ? 'Action' : 'General')}</span>
+      <span className="erp-c">
+        <span className="erp-mod" style={{ '--h': moduleHue(modName) } as React.CSSProperties}>
+          {modName}
+        </span>
+      </span>
       <span className="erp-c" title={m.subject}>
         {m.subject || '(no subject)'}
       </span>

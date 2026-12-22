@@ -12,19 +12,6 @@ import { ThreadButton } from '../messages/parts';
 import * as M from '../../lib/re-data';
 
 /** "2 w", "1 M": how long ago, the way the client's task list shows it. */
-function ago(d: any) {
-  const t = d instanceof Date ? d.getTime() : d ? new Date(d).getTime() : NaN;
-  if (isNaN(t)) return '—';
-  const s = Math.max(0, (Date.now() - t) / 1000);
-  if (s < 60) return 'now';
-  if (s < 3600) return Math.floor(s / 60) + ' m';
-  if (s < 86400) return Math.floor(s / 3600) + ' h';
-  if (s < 7 * 86400) return Math.floor(s / 86400) + ' d';
-  if (s < 30 * 86400) return Math.floor(s / (7 * 86400)) + ' w';
-  if (s < 365 * 86400) return Math.floor(s / (30 * 86400)) + ' M';
-  return Math.floor(s / (365 * 86400)) + ' y';
-}
-
 const STATUS_CLASS: Record<string, string> = {
   Open: 'st-open',
   Working: 'st-working',
@@ -286,7 +273,6 @@ function ProjectsView({ run, openTasks }: { run: Run; openTasks: (id: string) =>
                             <Icon name="trash" />
                           </button>
                         </span>
-                        <span className="ago" title={p.createdAt ? 'Created ' + M.fmtDate(p.createdAt) : ''}>{ago(p.createdAt)}</span>
                         <span className={`pnote ${p.notes ? 'on' : ''}`} title={p.notes || 'No notes'}>
                           <Icon name="comment" /> {p.notes ? 1 : 0}
                         </span>
@@ -1366,22 +1352,19 @@ export function TasksPage() {
                   aria-label="Select all"
                 />
               </th>
+              <th className="tacts-h" data-noexport="1">Actions</th>
               {taskCols.map((c) => (
                 <th key={c.key} {...thProps(c)} title={c.thTitle || 'Drag to move this column; drag its right edge to resize'}>
                   {c.th}
                   <span className="tcol-resize" draggable={false} onPointerDown={(e) => startResize(c.key, e)} aria-hidden="true" />
                 </th>
               ))}
-              <th className="r" data-noexport="1">
-                {rows.length ? `${Math.min(shown, rows.length)} of ${rows.length}` : ''}
-              </th>
-              <th data-noexport="1" />
             </tr>
           </thead>
           <tbody>
             {visible.length === 0 ? (
               <tr>
-                <td colSpan={taskCols.length + 3} className="tnone">
+                <td colSpan={taskCols.length + 2} className="tnone">
                   {filtered
                     ? 'No task in this folder matches these filters.'
                     : folder === 'closed'
@@ -1399,28 +1382,7 @@ export function TasksPage() {
                     <td className="chk" data-noexport="1">
                       <input type="checkbox" checked={picked.includes(t.id)} onChange={() => toggle(t.id)} aria-label={`Select ${t.text}`} />
                     </td>
-                    {taskCols.map((c) => {
-                      const cell =
-                        c.key === 'subject' ? (
-                          <td key="subject" className="tsubj">
-                            <button type="button" className={`tname ${st === 'Completed' ? 'done' : ''}`} onClick={() => openEdit('tasks', t.id)} title="Open to edit">
-                              {t.text}
-                            </button>
-                          </td>
-                        ) : (
-                          c.td(t, st)
-                        );
-                      // A column dragged narrower clips its cells instead of pushing the table wider.
-                      const w = colPrefs.prefs.widths[c.key];
-                      return w && React.isValidElement(cell)
-                        ? React.cloneElement(cell as React.ReactElement<any>, {
-                            style: { width: w, maxWidth: w },
-                            className: `${(cell.props as any).className || ''} tsized`,
-                          })
-                        : cell;
-                    })}
-                    <td className="r muted" data-noexport="1" title={t.createdAt ? 'Created ' + M.fmtDate(t.createdAt) : ''}>{ago(t.createdAt)}</td>
-                    <td className="r nowrap" data-noexport="1">
+                    <td className="nowrap tacts" data-noexport="1">
                       {confirm === t.id ? (
                         <span className="task-confirm">
                           Delete?
@@ -1444,6 +1406,26 @@ export function TasksPage() {
                         </span>
                       )}
                     </td>
+                    {taskCols.map((c) => {
+                      const cell =
+                        c.key === 'subject' ? (
+                          <td key="subject" className="tsubj">
+                            <button type="button" className={`tname ${st === 'Completed' ? 'done' : ''}`} onClick={() => openEdit('tasks', t.id)} title="Open to edit">
+                              {t.text}
+                            </button>
+                          </td>
+                        ) : (
+                          c.td(t, st)
+                        );
+                      // A column dragged narrower clips its cells instead of pushing the table wider.
+                      const w = colPrefs.prefs.widths[c.key];
+                      return w && React.isValidElement(cell)
+                        ? React.cloneElement(cell as React.ReactElement<any>, {
+                            style: { width: w, maxWidth: w },
+                            className: `${(cell.props as any).className || ''} tsized`,
+                          })
+                        : cell;
+                    })}
                   </tr>
                 );
               })
@@ -1458,6 +1440,7 @@ export function TasksPage() {
               </button>
             ))}
           </span>
+          <span className="muted">{rows.length ? `${Math.min(shown, rows.length)} of ${rows.length}` : ''}</span>
           <span className="spacer" />
           {shown < rows.length && (
             <button type="button" className="btn" onClick={() => setShown(shown + pageSize)}>

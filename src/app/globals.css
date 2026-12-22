@@ -179,7 +179,7 @@ h1, h2, h3, h4 { margin: 0; font-family: var(--display); font-weight: 600; lette
   margin: 0 -16px 16px; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--rule-2);
 }
 .phead.cp { position: sticky; top: var(--nav-h); z-index: 50; }
-.phead h1 { font-size: 18px; font-weight: 500; color: var(--ink); display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.phead h1 { font-size: 23px; font-weight: 700; color: var(--ink); display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .phead .u { font-size: 13px; text-align: left; }
 .phead p { margin: 2px 0 0; font-size: 12.5px; color: var(--ink-3); max-width: 78ch; }
 .phead .ptitle { min-width: 0; flex: 1 1 260px; }
@@ -1613,7 +1613,7 @@ button.pcard:hover { transform: translateY(-2px); box-shadow: var(--sh-2); }
 .ttable .wide { min-width: 220px; }
 .ttable .iconbtn { width: 30px; height: 30px; }
 .tname {
-  font-size: 15px; font-weight: 600; color: var(--ink); text-transform: uppercase; letter-spacing: .01em; text-align: left;
+  font-size: 15px; font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .01em; text-align: left;
   max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .tname:hover { color: var(--brand-2); text-decoration: underline; }
@@ -2733,3 +2733,30 @@ html[data-bg="tint"] body { background: linear-gradient(180deg, var(--brand-wash
 .mrp-page .mr-tbl { table-layout: auto; font-size: 7.5pt; }
 .mrp-page .mr-tbl th:first-child, .mrp-page .mr-tbl td:first-child { width: auto; min-width: 26mm; max-width: 42mm; white-space: normal; }
 .mrp-page .mr-tbl td, .mrp-page .mr-tbl th { padding: 2px 3px; overflow: visible; letter-spacing: -.01em; }
+
+/* Zoom in/out on a module's page (client list, Dec 2026) */
+.pzoom-ctl { display: inline-flex; align-items: center; margin-left: 6px; border: 1px solid var(--rule-2); border-radius: 6px; overflow: hidden; vertical-align: middle; align-self: center; background: var(--card); }
+.pzoom-ctl button { height: 26px; min-width: 26px; padding: 0 6px; font-size: 14px; font-weight: 600; color: var(--ink-2); background: none; border: 0; }
+.pzoom-ctl button + button { border-left: 1px solid var(--rule-2); }
+.pzoom-ctl button:hover:not(:disabled) { background: var(--paper-2); color: var(--brand-2); }
+.pzoom-ctl button:disabled { opacity: .4; }
+.pzoom-ctl .pzoom-v { font-size: 12px; min-width: 46px; font-variant-numeric: tabular-nums; }
+.ttable .tacts, .ttable .tacts-h { width: 1%; white-space: nowrap; }
+.ttable .tacts .rowtools { justify-content: flex-start; }
+.ttable tbody tr .tacts .rowtools { opacity: 1; }
+
+/* Smaller home shortcuts (client list, Dec 2026) */
+.shortcuts { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.shortcut { min-height: 50px; padding: 8px 12px; gap: 10px; border-radius: 11px; }
+.shortcut .sc-ic { flex-basis: 34px; width: 34px; height: 34px; }
+.sc-t b { font-size: 14px; }
+.sc-t small { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-plus { width: 24px; height: 24px; }
+.sc-plus svg { width: 12px; height: 12px; }
+
+/* Appearance: pick your own colours */
+.ap-own { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.ap-own label { display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border: 1px solid var(--rule-2); border-radius: 10px; background: var(--card); cursor: pointer; }
+.ap-own input[type="color"] { width: 44px; height: 36px; padding: 0; border: 1px solid var(--rule-2); border-radius: 8px; background: none; cursor: pointer; }
+.ap-own label span { display: flex; flex-direction: column; }
+.ap-own label small { color: var(--ink-3); font-size: 12px; }

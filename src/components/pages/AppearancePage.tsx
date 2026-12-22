@@ -8,6 +8,7 @@ import { Icon } from '../Icons';
 import { BrandMark } from '../Brand';
 import { Wallpaper } from '../Wallpapers';
 import {
+  themeFromColours,
   THEMES, WALLPAPERS, ICON_PACKS, PRESETS, SHORTCUTS, MAX_SHORTCUTS,
   findWallpaper, findPack, themeName, type ShortcutDef, PAGE_BACKGROUNDS } from '../../lib/appearance';
 
@@ -31,6 +32,15 @@ export function AppearancePage() {
   const { look, update, surprise, undo, canUndo, reset } = useAppearance();
   const { denied, toast, goto } = useApp();
   const wall = findWallpaper(look.wallpaper);
+  const [own, setOwn] = React.useState({ main: '#1F2456', hl: '#D7262E' });
+  React.useEffect(() => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem('look-own') || 'null');
+      if (v && /^#[0-9a-f]{6}$/i.test(v.main) && /^#[0-9a-f]{6}$/i.test(v.hl)) setOwn(v);
+    } catch {
+      /* none saved */
+    }
+  }, []);
   const themeKey = look.theme + (look.uniqueName || '');
 
   const chosen = look.shortcuts
@@ -179,7 +189,7 @@ export function AppearancePage() {
               </span>
               <span className="ap-card-t">
                 <b>{look.uniqueName}</b>
-                <small>Made for you by Surprise me</small>
+                <small>{look.uniqueName === 'My colours' ? 'Your own colours' : 'Made for you by Surprise me'}</small>
               </span>
             </div>
           )}
@@ -202,6 +212,44 @@ export function AppearancePage() {
               </span>
             </button>
           ))}
+        </div>
+      </section>
+
+      {/* YOUR OWN COLOURS */}
+      <section className="ap-sec">
+        <h3>Pick your own colours</h3>
+        <p className="ap-sub">Choose any main colour and highlight colour you like; the whole software is coloured from them.</p>
+        <div className="ap-own">
+          <label>
+            <input type="color" value={own.main} onChange={(e) => setOwn({ ...own, main: e.target.value })} />
+            <span>
+              <b>Main colour</b>
+              <small>Top bar, buttons, headings</small>
+            </span>
+          </label>
+          <label>
+            <input type="color" value={own.hl} onChange={(e) => setOwn({ ...own, hl: e.target.value })} />
+            <span>
+              <b>Highlight colour</b>
+              <small>Badges, accents, the selected item</small>
+            </span>
+          </label>
+          <button
+            type="button"
+            className="btn pri"
+            onClick={() => {
+              const t = themeFromColours(own.main, own.hl);
+              update({ theme: 'unique', vars: t.vars, uniqueName: t.name });
+              try {
+                window.localStorage.setItem('look-own', JSON.stringify(own));
+              } catch {
+                /* private browsing */
+              }
+              toast('Your colours are on');
+            }}
+          >
+            Use these colours
+          </button>
         </div>
       </section>
 
