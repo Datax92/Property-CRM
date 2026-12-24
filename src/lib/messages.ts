@@ -203,6 +203,17 @@ export const MAX_PEOPLE = 50;
 
 /* ------------------------------ helpers ------------------------------ */
 
+/** A message sent to nobody: a private note, seen only by the person who wrote it. */
+export const isNote = (m: Pick<Message, 'toUids' | 'ccUids'>) => !m.toUids.length && !m.ccUids.length;
+export const ONLY_ME = 'Only me';
+
+/** What a quick answer in a conversation answers: its latest message with other people in it.
+    A private note among them is passed over, so the answer still reaches everyone. */
+export function answerTo(thread: Message[], m: Message, uid: string): Message {
+  if (isNote(m)) return m;
+  return thread.filter((x) => x.participants.includes(uid) && !isNote(x)).pop() || m;
+}
+
 export function initialsOf(name: string): string {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return '?';
@@ -331,7 +342,8 @@ export function subscribeMessages(
         if (ch.type === 'removed') cache.delete(ch.doc.id);
         else cache.set(ch.doc.id, readMessage(ch.doc.id, ch.doc.data({ serverTimestamps: 'estimate' })));
       });
-      const list = Array.from(cache.values());
+      // Someone else's private note is theirs alone, even where the administrator sees the whole team's messages.
+      const list = Array.from(cache.values()).filter((m) => m.participants.includes(uid) || !isNote(m));
       list.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
       onData(list);
     },
@@ -393,7 +405,9 @@ export interface SendInput {
 export function validateSend(v: SendInput, meUid: string): Record<string, string> {
   const e: Record<string, string> = {};
   const to = Array.from(new Set(v.to.filter((u) => u && u !== meUid)));
-  if (!to.length) e.to = 'Choose at least one person to send it to.';
+  // With nobody chosen it is a private note. Asking for an approval or an action needs someone to ask.
+  if (!to.length && v.cc.length) e.to = 'Choose at least one person in To, or clear Cc to keep it for yourself.';
+  else if (!to.length && v.kind !== 'info') e.to = v.kind === 'approval' ? 'Choose who should approve it.' : 'Choose who should do it.';
   if (to.length + v.cc.length + 1 > MAX_PEOPLE) e.to = `A message can go to at most ${MAX_PEOPLE - 1} people.`;
   if (!v.subject.trim() && !v.replyTo) e.subject = 'Write a subject.';
   if (v.subject.length > MAX_SUBJECT) e.subject = `Keep the subject under ${MAX_SUBJECT} characters.`;

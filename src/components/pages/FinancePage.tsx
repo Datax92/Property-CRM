@@ -792,7 +792,7 @@ function LoansTab({ meta }: { meta: { t: string; u?: string; p?: string } }) {
   const needle = String(query || '').trim().toLowerCase();
   const rows = all
     .filter((x: any) => (side === 'all' || x.side === side) && (open === 'all' || x.outstanding > 0))
-    .filter((x: any) => !needle || [x.id, x.party, x.purpose, x.note, x.contact, x.cnic].some((v) => String(v || '').toLowerCase().includes(needle)))
+    .filter((x: any) => !needle || [x.id, x.party, x.relation, x.purpose, x.note, x.contact, x.cnic].some((v) => String(v || '').toLowerCase().includes(needle)))
     .slice()
     .sort((a: any, b: any) => (b.date?.getTime?.() || 0) - (a.date?.getTime?.() || 0));
   const tone = (s: string) => (s === 'Overdue' ? 'bad' : s === 'Repaid' || s === 'Received back' ? 'ok' : s === 'Partly repaid' ? 'warn' : 'new');
@@ -805,6 +805,7 @@ function LoansTab({ meta }: { meta: { t: string; u?: string; p?: string } }) {
       render: (x: any) => <span className={`tag ${x.side === 'receivable' ? 'ok' : 'warn'}`}>{x.side === 'receivable' ? 'Receivable — lent' : 'Payable — borrowed'}</span>,
     },
     { key: 'party', label: 'Lender / borrower', render: (x: any) => (<span>{x.party}{x.contact ? <small className="muted" style={{ display: 'block' }}>{x.contact}</small> : null}</span>) },
+    { key: 'relation', label: 'Relation', render: (x: any) => x.relation || '—' },
     { key: 'date', label: 'Date', cls: 'mono', render: (x: any) => M.fmtDate(x.date) },
     { key: 'dueDate', label: 'Due', cls: 'mono', render: (x: any) => (x.dueDate ? M.fmtDate(x.dueDate) : '—') },
     { key: 'amount', label: 'Amount', a: 'r' as const, sum: true, cls: 'mono', render: (x: any) => M.fmt(x.amount, numbers) },

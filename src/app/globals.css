@@ -2760,3 +2760,18 @@ html[data-bg="tint"] body { background: linear-gradient(180deg, var(--brand-wash
 .ap-own input[type="color"] { width: 44px; height: 36px; padding: 0; border: 1px solid var(--rule-2); border-radius: 8px; background: none; cursor: pointer; }
 .ap-own label span { display: flex; flex-direction: column; }
 .ap-own label small { color: var(--ink-3); font-size: 12px; }
+
+/* Bigger, bolder headings in every module (client list, 24 Dec 2026): the page title, the headings
+   of its sections and the headings of its lists. Printed pages keep their own sizes. */
+@media screen {
+  .phead h1 { font-size: 29px; font-weight: 800; letter-spacing: -.02em; }
+  .panel-h h3 { font-size: 17.5px; font-weight: 700; }
+  .sech h2 { font-size: 19px; font-weight: 800; }
+  .modal-h h2 { font-size: 21px; font-weight: 700; }
+  table.tbl th { font-size: 14.5px; font-weight: 700; }
+  .ttable th { font-weight: 700; color: var(--ink); }
+  .o-nav-brand { font-weight: 700; }
+  .tile-l { font-size: 15px; font-weight: 700; }
+}
+@media screen and (min-width: 1200px) { .o-nav-brand { flex-shrink: 0; } }
+@media screen and (max-width: 640px) { .phead h1 { font-size: 23px; } .tile-l { font-size: 13.5px; } }

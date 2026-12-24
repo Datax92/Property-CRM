@@ -685,6 +685,8 @@ export function PageShell({
   side,
   tools = true,
   toolProps,
+  className,
+  style,
   children,
 }: {
   title: string;
@@ -695,12 +697,14 @@ export function PageShell({
   side?: React.ReactNode;
   tools?: boolean;
   toolProps?: { search?: boolean; filters?: boolean; period?: boolean };
+  className?: string;
+  style?: React.CSSProperties;
   children: React.ReactNode;
 }) {
   const { page } = useApp();
   const [zoom, setZoom] = useZoom(page);
   return (
-    <div className="page">
+    <div className={`page ${className || ''}`} style={style}>
       <PrintHead title={title} />
       <div className="phead cp">
         {acts && (

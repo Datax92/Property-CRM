@@ -5,10 +5,12 @@ import { useApp } from '../../context/AppContext';
 import { useMessages } from '../../context/MessagesContext';
 import { PageShell } from '../Shared';
 import { PAGE_META } from '../../lib/constants';
-import { FLAGS, flagOf, type FlagId, type Message } from '../../lib/messages';
+import { answerTo, FLAGS, flagOf, isNote, ONLY_ME, type FlagId, type Message } from '../../lib/messages';
 import { findRecord, kindOf } from '../../lib/record-links';
 import * as M from '../../lib/re-data';
 import { RecordShot } from './RecordShot';
+import { ErpIc } from './ErpIc';
+import { LookBar, lookClass, lookStyle, useLookView } from './Look';
 import { Avatar, dayGroup, FlagMark, FlagPicker, fullTime, listTime, MessageCard, MIcon, StatusTag } from './parts';
 
 type Folder = 'inbox' | 'unread' | 'pending' | 'flagged' | 'approvals' | 'sent' | 'archived' | 'all';
@@ -41,38 +43,6 @@ const COLS: { key: string; label: string; icon: string; w: number }[] = [
   { key: 'company', label: 'Company', icon: 'col', w: 100 },
 ];
 const LAYOUT_KEY = 'mx-erp-layout3';
-/* How the box looks: font size, room between rows and colours (the Appearance buttons). */
-const VIEW_KEY = 'mx-erp-view';
-const FONT_SIZES = [
-  ['s', 'Small'],
-  ['m', 'Normal'],
-  ['l', 'Large'],
-  ['xl', 'Extra large'],
-] as const;
-const SPACINGS = [
-  ['tight', 'Compact'],
-  ['m', 'Normal'],
-  ['wide', 'Wide'],
-  ['xwide', 'Extra wide'],
-] as const;
-const THEMES = [
-  ['blue', 'Office blue'],
-  ['silver', 'Silver'],
-  ['green', 'Green'],
-  ['maroon', 'Maroon'],
-  ['teal', 'Teal'],
-  ['purple', 'Purple'],
-  ['orange', 'Orange'],
-  ['navy', 'Navy'],
-  ['rose', 'Rose'],
-  ['gold', 'Gold'],
-  ['graphite', 'Graphite'],
-  ['custom', 'My colours'],
-] as const;
-type View = { fs: string; sp: string; th: string; base: string; hl: string };
-const VIEW0: View = { fs: 'm', sp: 'm', th: 'blue', base: '#3F69AE', hl: '#FFD465' };
-const isHex = (x: any) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
-
 /** Each module gets its own colour in the list, so they are told apart at a glance. */
 const MODULE_HUES: Record<string, number> = { Property: 210, Sale: 145, Invoice: 175, Task: 265, 'Project plan': 290, Agent: 30, Commission: 45, Loan: 330, Expense: 0, Bill: 15, Salary: 190, Income: 120, Transaction: 225, Tax: 350, Zakat: 160, 'Cost sheet': 60, General: 220, Approval: 35, Action: 20 };
 function moduleHue(name: string) {
@@ -156,45 +126,8 @@ export function MessagesPage() {
       /* private browsing */
     }
   };
-  /* ---------- appearance: font size, row spacing, colours ---------- */
-  const [view, setView] = useState<View>(VIEW0);
-  const [viewOpen, setViewOpen] = useState(false);
-  useEffect(() => {
-    try {
-      const v = JSON.parse(window.localStorage.getItem(VIEW_KEY) || 'null');
-      if (v && typeof v === 'object') setView({ ...VIEW0, ...v, base: isHex(v.base) ? v.base : VIEW0.base, hl: isHex(v.hl) ? v.hl : VIEW0.hl });
-    } catch {
-      /* a broken saved look is ignored */
-    }
-  }, []);
-  const changeView = (patch: Partial<View>) =>
-    setView((v) => {
-      const next = { ...v, ...patch };
-      try {
-        window.localStorage.setItem(VIEW_KEY, JSON.stringify(next));
-      } catch {
-        /* private browsing */
-      }
-      return next;
-    });
-  const stepFont = (d: number) => {
-    const i = FONT_SIZES.findIndex(([k]) => k === view.fs);
-    const j = Math.max(0, Math.min(FONT_SIZES.length - 1, (i < 0 ? 1 : i) + d));
-    changeView({ fs: FONT_SIZES[j][0] });
-  };
-  useEffect(() => {
-    if (!viewOpen) return;
-    const shut = (e: MouseEvent) => {
-      if (!(e.target as HTMLElement).closest('.erp-look')) setViewOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setViewOpen(false);
-    window.addEventListener('mousedown', shut);
-    window.addEventListener('keydown', esc);
-    return () => {
-      window.removeEventListener('mousedown', shut);
-      window.removeEventListener('keydown', esc);
-    };
-  }, [viewOpen]);
+  // Fonts, spacing and colours: one look, shared with the Tasks module.
+  const { view, changeView } = useLookView();
 
   /* ---------- column widths and Save Layout ---------- */
   const [cols, setCols] = useState<number[]>(() => COLS.map((c) => c.w));
@@ -584,8 +517,8 @@ export function MessagesPage() {
 
   return (
     <div
-      className={`page erp erp-th-${view.th} erp-fs-${view.fs} erp-sp-${view.sp}`}
-      style={view.th === 'custom' ? ({ '--e-base': view.base, '--e-hl': view.hl } as React.CSSProperties) : undefined}
+      className={`page erp ${lookClass(view)}`}
+      style={lookStyle(view)}
     >
       {error && (
         <div className="note bad mx-note" role="alert">
@@ -653,84 +586,7 @@ export function MessagesPage() {
               </button>
             )}
           </div>
-          <div className="erp-bar erp-bar2 erp-bar3" aria-label="Appearance">
-            <span className="erp-look">
-              <button type="button" className={viewOpen ? 'on' : ''} onClick={() => setViewOpen((o) => !o)} aria-expanded={viewOpen} title="Font size, room between rows and colours">
-                <ErpIc name="look" /> Appearance
-              </button>
-              {viewOpen && (
-                <div className="erp-look-pop" role="dialog" aria-label="Appearance">
-                  <b>Font size</b>
-                  <div className="erp-look-row">
-                    {FONT_SIZES.map(([k, l]) => (
-                      <button key={k} type="button" aria-pressed={view.fs === k} onClick={() => changeView({ fs: k })}>
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                  <b>Spacing between message rows</b>
-                  <div className="erp-look-row">
-                    {SPACINGS.map(([k, l]) => (
-                      <button key={k} type="button" aria-pressed={view.sp === k} onClick={() => changeView({ sp: k })}>
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                  <b>Colours</b>
-                  <div className="erp-look-row">
-                    {THEMES.map(([k, l]) => (
-                      <button key={k} type="button" aria-pressed={view.th === k} onClick={() => changeView({ th: k })}>
-                        <i className={`erp-sw erp-sw-${k}`} aria-hidden="true" /> {l}
-                      </button>
-                    ))}
-                  </div>
-                  <b>Pick your own colours</b>
-                  <div className="erp-look-row erp-look-pick">
-                    <label>
-                      <input type="color" value={view.base} onChange={(e) => changeView({ th: 'custom', base: e.target.value })} /> Main colour
-                    </label>
-                    <label>
-                      <input type="color" value={view.hl} onChange={(e) => changeView({ th: 'custom', hl: e.target.value })} /> Highlight
-                    </label>
-                  </div>
-                  <div className="erp-look-row">
-                    <button type="button" onClick={() => changeView(VIEW0)}>
-                      Back to standard
-                    </button>
-                  </div>
-                </div>
-              )}
-            </span>
-            <span className="erp-bgroup" title="Font size">
-              <ErpIc name="font" /> Font Size
-              <button type="button" onClick={() => stepFont(-1)} disabled={view.fs === FONT_SIZES[0][0]} aria-label="Smaller text">
-                A−
-              </button>
-              <button type="button" onClick={() => stepFont(1)} disabled={view.fs === FONT_SIZES[FONT_SIZES.length - 1][0]} aria-label="Larger text">
-                A+
-              </button>
-            </span>
-            <label className="erp-bgroup" title="Room between message rows">
-              <ErpIc name="rows" /> Spacing
-              <select className="erp-sel" value={view.sp} onChange={(e) => changeView({ sp: e.target.value })} aria-label="Spacing between message rows">
-                {SPACINGS.map(([k, l]) => (
-                  <option key={k} value={k}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="erp-bgroup" title="Colours of the message box">
-              <ErpIc name="colors" /> Colours
-              <select className="erp-sel" value={view.th} onChange={(e) => changeView({ th: e.target.value })} aria-label="Colours">
-                {THEMES.map(([k, l]) => (
-                  <option key={k} value={k}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <LookBar view={view} changeView={changeView} rowsLabel="Spacing between message rows" />
 
           <div className="erp-filters">
             {folder !== 'unread' && (
@@ -1043,6 +899,7 @@ function rowStatus(m: Message, s: any, uid: string): { t: string; c: string } | 
   if (m.status === 'Pending approval') return { t: 'Under Approval', c: 'wait' };
   if (m.status === 'Open') return { t: 'Action Needed', c: 'wait' };
   if (s.pending) return { t: 'Pending', c: 'wait' };
+  if (isNote(m)) return { t: 'My note', c: '' };
   if (m.fromUid === uid) return { t: 'Sent', c: '' };
   return s.read ? { t: 'Read', c: '' } : { t: 'Unread', c: 'new' };
 }
@@ -1075,7 +932,7 @@ const Row = React.memo(function Row({
   const s = m.state[uid] || {};
   const unread = m.participants.includes(uid) && m.fromUid !== uid && !s.read;
   const mineSent = sentView || m.fromUid === uid;
-  const fromCell = mineSent ? m.toUids.map((u) => nameOf(u, m)).join(', ') : m.fromName;
+  const fromCell = isNote(m) ? ONLY_ME : mineSent ? m.toUids.map((u) => nameOf(u, m)).join(', ') : m.fromName;
   const toCell = mineSent ? m.ccUids.map((u) => nameOf(u, m)).join(', ') : [...m.toUids, ...m.ccUids].map((u) => nameOf(u, m)).join(', ');
   const f = flagOf(s.flag);
   const st = rowStatus(m, s, uid);
@@ -1162,7 +1019,7 @@ function NotifPanel({
   const waiting = m.toUids.includes(uid) && ((m.kind === 'approval' && m.status === 'Pending approval') || (m.kind === 'action' && m.status === 'Open'));
   const stage =
     m.status === 'Pending approval' ? 'Under Approval' : m.status === 'Open' ? 'Action Needed' : m.status ? m.status : m.kind === 'info' ? 'Information' : '—';
-  const status = s.archived ? 'Archived' : s.pending ? 'Pending' : m.status ? `${m.module || 'Message'} ${stage}` : m.fromUid === uid ? 'Sent' : s.read ? 'Read' : 'Unread';
+  const status = s.archived ? 'Archived' : s.pending ? 'Pending' : m.status ? `${m.module || 'Message'} ${stage}` : isNote(m) ? 'My note' : m.fromUid === uid ? 'Sent' : s.read ? 'Read' : 'Unread';
   const statusColor = m.status === 'Rejected' ? '#C62828' : m.status === 'Approved' || m.status === 'Done' ? '#2E7D32' : m.status ? '#1A237E' : '#5B7DB1';
 
   // Mobile View: the whole conversation as a chat, with a box to answer.
@@ -1174,13 +1031,12 @@ function NotifPanel({
   useEffect(() => {
     if (tab === 'mobile' && chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
   }, [tab, thread.length]);
-  const last = thread[thread.length - 1] || m;
-  const replyTo = last.participants.includes(uid) ? last : m;
+  const replyTo = answerTo(thread, m, uid);
   const reachable = (u: string) => members.some((p) => p.uid === u && p.active);
   const recip = Array.from(new Set((replyTo.fromUid === uid ? replyTo.toUids : [replyTo.fromUid, ...replyTo.toUids]).filter((u) => u !== uid && reachable(u))));
   const recipCc = replyTo.ccUids.filter((u) => u !== uid && !recip.includes(u) && reachable(u));
   const sendChat = async () => {
-    if (!draft.trim() || sending || !recip.length) return;
+    if (!draft.trim() || sending || (!recip.length && !isNote(replyTo))) return;
     setSending(true);
     setErr('');
     try {
@@ -1299,7 +1155,7 @@ function NotifPanel({
           <div className="erp-phone">
             <div className="erp-phone-h">
               <Avatar uid={m.fromUid === uid ? m.toUids[0] || uid : m.fromUid} name={m.fromUid === uid ? nameOf(m.toUids[0] || uid, m) : m.fromName} size={30} />
-              <b>{m.fromUid === uid ? nameOf(m.toUids[0] || uid, m) : m.fromName}</b>
+              <b>{isNote(m) ? 'My note' : m.fromUid === uid ? nameOf(m.toUids[0] || uid, m) : m.fromName}</b>
             </div>
             <div className="erp-chat" ref={chatRef}>
               {thread.map((x) => (
@@ -1310,7 +1166,7 @@ function NotifPanel({
                 </div>
               ))}
             </div>
-            {part && recip.length > 0 && (
+            {part && (recip.length > 0 || isNote(replyTo)) && (
               <div className="erp-chat-f">
                 <textarea
                   value={draft}
@@ -1335,175 +1191,6 @@ function NotifPanel({
       )}
     </div>
   );
-}
-
-/* ------------------------------ the ERP's small icons ------------------------------ */
-
-export function ErpIc({ name }: { name: string }) {
-  const c = { width: 15, height: 15, viewBox: '0 0 16 16', 'aria-hidden': true, className: 'erp-ic' } as any;
-  switch (name) {
-    case 'inbox':
-      return (
-        <svg {...c}>
-          <path d="M2 9l2-6h8l2 6v4H2z" fill="#F7C948" stroke="#B8860B" strokeWidth=".8" />
-          <path d="M2 9h3.5l1 1.6h3L10.5 9H14" fill="none" stroke="#8B6508" strokeWidth=".9" />
-          <path d="M8 2v4M6.4 4.6L8 6.2l1.6-1.6" stroke="#2E7D32" strokeWidth="1.2" fill="none" />
-        </svg>
-      );
-    case 'save':
-      return (
-        <svg {...c}>
-          <rect x="2" y="2" width="12" height="12" rx="1.2" fill="#3F5F8F" />
-          <rect x="4.5" y="2.5" width="7" height="4" fill="#E8EEF7" />
-          <rect x="4" y="9" width="8" height="4.5" fill="#fff" />
-        </svg>
-      );
-    case 'unread':
-    case 'pending':
-      return (
-        <svg {...c}>
-          <rect x="1.5" y="3.5" width="13" height="9" rx="1" fill={name === 'unread' ? '#FFE08A' : '#FFD27F'} stroke="#C29012" strokeWidth=".8" />
-          <path d="M2 4.2L8 8.6l6-4.4" fill="none" stroke="#9C6F00" strokeWidth=".9" />
-          {name === 'pending' && <circle cx="12.5" cy="11.5" r="3" fill="#43A047" />}
-        </svg>
-      );
-    case 'look':
-      return (
-        <svg {...c}>
-          <rect x="1.5" y="2" width="13" height="11" rx="1" fill="#fff" stroke="#3F69AE" strokeWidth=".9" />
-          <rect x="1.5" y="2" width="13" height="3" fill="#6B93D0" />
-          <rect x="3" y="7" width="4" height="4.5" fill="#F7C948" />
-          <path d="M8.5 7.5h4.5M8.5 9.5h4.5M8.5 11.5h3" stroke="#3F5F8F" strokeWidth=".9" />
-        </svg>
-      );
-    case 'font':
-      return (
-        <svg {...c}>
-          <path d="M1.5 13L5 3h1.4l3.5 10M3 9.5h5" fill="none" stroke="#15325C" strokeWidth="1.5" />
-          <path d="M10 13l2.3-6.5h.9L15.5 13M11 11h3.5" fill="none" stroke="#1F5FBF" strokeWidth="1.2" />
-        </svg>
-      );
-    case 'rows':
-      return (
-        <svg {...c}>
-          <path d="M5 3h9.5M5 8h9.5M5 13h9.5" stroke="#3F5F8F" strokeWidth="1.3" />
-          <path d="M2.5 2v12M1 3.5l1.5-1.5L4 3.5M1 12.5L2.5 14 4 12.5" fill="none" stroke="#2E7D32" strokeWidth="1.1" />
-        </svg>
-      );
-    case 'colors':
-      return (
-        <svg {...c}>
-          <circle cx="5.5" cy="6" r="3.6" fill="#E53935" opacity=".85" />
-          <circle cx="10.5" cy="6" r="3.6" fill="#1E88E5" opacity=".85" />
-          <circle cx="8" cy="10.2" r="3.6" fill="#43A047" opacity=".85" />
-        </svg>
-      );
-    case 'refresh':
-      return (
-        <svg {...c}>
-          <path d="M13 8a5 5 0 1 1-1.5-3.6" fill="none" stroke="#2E7D32" strokeWidth="1.8" />
-          <path d="M12.6 1.6v3.6H9" fill="none" stroke="#2E7D32" strokeWidth="1.8" />
-        </svg>
-      );
-    case 'sent':
-      return (
-        <svg {...c}>
-          <rect x="1.5" y="5" width="11" height="8" rx="1" fill="#FFE08A" stroke="#C29012" strokeWidth=".8" />
-          <path d="M9 2.5h5v5" fill="none" stroke="#1565C0" strokeWidth="1.6" />
-          <path d="M14 2.5L8.5 8" stroke="#1565C0" strokeWidth="1.6" />
-        </svg>
-      );
-    case 'flag':
-      return (
-        <svg {...c}>
-          <path d="M3.5 14V2" stroke="#2E7D32" strokeWidth="1.4" />
-          <path d="M4 2.5h8l-2 3 2 3H4z" fill="#66BB6A" stroke="#2E7D32" strokeWidth=".7" />
-        </svg>
-      );
-    case 'approve':
-    case 'tick':
-      return (
-        <svg {...c}>
-          <rect x="1.5" y="1.5" width="13" height="13" rx="1.5" fill={name === 'tick' ? '#E8F3E2' : '#fff'} stroke="#7FA9D9" strokeWidth=".8" />
-          <path d="M4 8.2l2.6 2.6L12.4 5" fill="none" stroke="#43A047" strokeWidth="2" />
-        </svg>
-      );
-    case 'tickbig':
-      return (
-        <svg {...c} width="22" height="22">
-          <path d="M3 8.4l3.4 3.4L13.4 4" fill="none" stroke="#2E7D32" strokeWidth="2.4" strokeLinecap="round" />
-        </svg>
-      );
-    case 'reject':
-      return (
-        <svg {...c} width="22" height="22">
-          <circle cx="8" cy="8" r="6" fill="none" stroke="#D84315" strokeWidth="2.2" />
-          <path d="M3.8 12.2l8.4-8.4" stroke="#D84315" strokeWidth="2.2" />
-        </svg>
-      );
-    case 'chat':
-      return (
-        <svg {...c} width="22" height="22">
-          <ellipse cx="7" cy="8" rx="6" ry="4.5" fill="#64B5F6" stroke="#1565C0" strokeWidth=".7" />
-          <circle cx="4.5" cy="8" r=".9" fill="#fff" />
-          <circle cx="7" cy="8" r=".9" fill="#fff" />
-          <circle cx="9.5" cy="8" r=".9" fill="#fff" />
-          <circle cx="12.5" cy="4" r="3" fill="#43A047" />
-          <path d="M12.5 2.4v3.2M10.9 4h3.2" stroke="#fff" strokeWidth="1.1" />
-        </svg>
-      );
-    case 'archive':
-      return (
-        <svg {...c} width={c.width} height={c.height}>
-          <rect x="2" y="2" width="12" height="12" rx="1.5" fill="#455A64" />
-          <path d="M5 5l6 6M11 5l-6 6" stroke="#fff" strokeWidth="1.3" />
-        </svg>
-      );
-    case 'clip':
-      return (
-        <svg {...c} width="22" height="22">
-          <path d="M10.5 4.5L5.2 9.8a1.6 1.6 0 0 0 2.3 2.3l5.6-5.6a2.8 2.8 0 0 0-4-4L3.4 8.2" fill="none" stroke="#1565C0" strokeWidth="1.3" strokeLinecap="round" />
-        </svg>
-      );
-    case 'bell':
-      return (
-        <svg {...c}>
-          <path d="M8 2.2a4 4 0 0 1 4 4v3l1.4 2H2.6L4 9.2v-3a4 4 0 0 1 4-4z" fill="#FFCA28" stroke="#C49000" strokeWidth=".7" />
-          <circle cx="8" cy="13" r="1.4" fill="#C49000" />
-        </svg>
-      );
-    case 'mobile':
-      return (
-        <svg {...c}>
-          <rect x="4" y="1.5" width="8" height="13" rx="1.4" fill="#fff" stroke="#3F5F8F" strokeWidth="1" />
-          <rect x="5.4" y="3.2" width="5.2" height="8" fill="#BBD3F2" />
-        </svg>
-      );
-    case 'team':
-    case 'user':
-      return (
-        <svg {...c}>
-          <circle cx="8" cy="5" r="3" fill="#F4A261" stroke="#B5651D" strokeWidth=".6" />
-          <path d="M2.5 14.5c0-3.2 2.4-5 5.5-5s5.5 1.8 5.5 5z" fill={name === 'team' ? '#5C6BC0' : '#C0392B'} />
-        </svg>
-      );
-    case 'col':
-      return (
-        <svg {...c}>
-          <rect x="2" y="2" width="12" height="12" rx="1.2" fill="#fff" stroke="#7FA9D9" strokeWidth=".8" />
-          <path d="M4.2 8.2l2.4 2.4L11.8 5.4" fill="none" stroke="#43A047" strokeWidth="1.6" />
-        </svg>
-      );
-    case 'dot':
-      return (
-        <svg {...c}>
-          <circle cx="8" cy="8" r="6" fill="#E53935" stroke="#fff" strokeWidth="1.4" />
-          <circle cx="8" cy="8" r="2" fill="#fff" />
-        </svg>
-      );
-    default:
-      return null;
-  }
 }
 
 /* ------------------------------ the reading pane ------------------------------ */
@@ -1572,8 +1259,7 @@ function Reading({
   const hidden = !showAll && thread.length > 4 ? thread.length - 3 : 0;
   const visible = hidden ? thread.slice(-3) : thread;
   const requests = thread.filter((x) => x.toUids.includes(uid) && ((x.kind === 'approval' && x.status === 'Pending approval') || (x.kind === 'action' && x.status === 'Open')));
-  const last = thread[thread.length - 1] || m;
-  const replyTo = last.participants.includes(uid) ? last : m;
+  const replyTo = answerTo(thread, m, uid);
   const recip = Array.from(new Set((replyTo.fromUid === uid ? replyTo.toUids : [replyTo.fromUid, ...replyTo.toUids]).filter((u) => u !== uid && reachable(u))));
   const recipCc = replyTo.ccUids.filter((u) => u !== uid && !recip.includes(u) && reachable(u));
 
@@ -1669,7 +1355,7 @@ function Reading({
           <dd>{fullTime(m.createdAt)}</dd>
           <dt>To</dt>
           <dd>
-            {m.toUids.map((u) => nameOf(u, m)).join(', ') || '—'}
+            {m.toUids.map((u) => nameOf(u, m)).join(', ') || (isNote(m) ? ONLY_ME : '—')}
             {m.ccUids.length > 0 && <span className="mx-hint"> · Cc {m.ccUids.map((u) => nameOf(u, m)).join(', ')}</span>}
           </dd>
           {m.recordLabel && (
@@ -1690,7 +1376,7 @@ function Reading({
           )}
           <dt>Status</dt>
           <dd>
-            {s.archived ? 'Archived' : s.pending ? 'Pending' : m.fromUid === uid ? 'Sent' : 'Received'}
+            {s.archived ? 'Archived' : s.pending ? 'Pending' : isNote(m) ? 'My note' : m.fromUid === uid ? 'Sent' : 'Received'}
             {thread.length > 1 && <span className="mx-hint"> · {thread.length} messages in this conversation</span>}
             {!part && <span className="tag mute" style={{ marginLeft: 6 }}>You are not part of this conversation</span>}
           </dd>
@@ -1758,10 +1444,10 @@ function Reading({
         </div>
       </div>
 
-      {part && recip.length > 0 && (
+      {part && (recip.length > 0 || isNote(replyTo)) && (
         <div className="mx-quick">
           <div className="mx-quick-to">
-            Reply to {recip.map((u) => nameOf(u, replyTo)).join(', ')}
+            {recip.length ? `Reply to ${recip.map((u) => nameOf(u, replyTo)).join(', ')}` : 'Add to your note — only you can see it'}
             {recipCc.length > 0 && ` · Cc ${recipCc.map((u) => nameOf(u, replyTo)).join(', ')}`}
           </div>
           <div className="mx-quick-f">

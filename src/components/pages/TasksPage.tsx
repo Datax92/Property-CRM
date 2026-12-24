@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { PageShell, DataTable, KpiCard, Tag, TopScroll, useColumnOrder } from '../Shared';
 import { DateField } from '../DateField';
@@ -8,10 +8,25 @@ import { ChartBarGroups } from '../Charts';
 import { PAGE_META } from '../../lib/constants';
 import { Icon } from '../Icons';
 import { ledgersReady, ledgerError } from '../../lib/firestore-service';
+import { ErpIc } from '../messages/ErpIc';
+import { LookBar, lookClass, lookStyle, useLookView } from '../messages/Look';
 import { ThreadButton } from '../messages/parts';
 import * as M from '../../lib/re-data';
 
-/** "2 w", "1 M": how long ago, the way the client's task list shows it. */
+/** A page of the Tasks module: the usual page in the Messages module's fonts, spacing and colours,
+    with the same Appearance bar on top. `bar` goes at the start of that bar. */
+function TaskShell({ bar, children, ...rest }: React.ComponentProps<typeof PageShell> & { bar?: React.ReactNode }) {
+  const { view, changeView } = useLookView();
+  return (
+    <PageShell {...rest} className={`tskin ${lookClass(view)}`} style={lookStyle(view)}>
+      <LookBar view={view} changeView={changeView} rowsLabel="Spacing between rows">
+        {bar}
+      </LookBar>
+      {children}
+    </PageShell>
+  );
+}
+
 const STATUS_CLASS: Record<string, string> = {
   Open: 'st-open',
   Working: 'st-working',
@@ -129,7 +144,7 @@ function ProjectsView({ run, openTasks }: { run: Run; openTasks: (id: string) =>
   const toggle = (id: string) => setPicked((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
 
   return (
-    <PageShell
+    <TaskShell
       title="Projects"
       u="پراجیکٹس"
       p="Groups of tasks and how far each one has got."
@@ -294,7 +309,7 @@ function ProjectsView({ run, openTasks }: { run: Run; openTasks: (id: string) =>
           </tbody>
         </table>
       </div>
-    </PageShell>
+    </TaskShell>
   );
 }
 
@@ -348,7 +363,7 @@ function SummaryView({ openTasks }: { openTasks: (id: string) => void }) {
     );
 
   return (
-    <PageShell title="Project summary" u="خلاصہ" p="Completion, overdue work and tasks per project." tools={false}>
+    <TaskShell title="Project summary" u="خلاصہ" p="Completion, overdue work and tasks per project." tools={false}>
       <div className="panel tsum">
         <div className="panel-h">
           <h3>Project Summary</h3>
@@ -541,7 +556,7 @@ function SummaryView({ openTasks }: { openTasks: (id: string) => void }) {
           )}
         </div>
       </div>
-    </PageShell>
+    </TaskShell>
   );
 }
 
@@ -654,7 +669,7 @@ function PlansView() {
   ];
 
   return (
-    <PageShell
+    <TaskShell
       title={meta.t}
       u={meta.u}
       p={meta.p}
@@ -779,7 +794,7 @@ function PlansView() {
           against each plan line. The plan worth and plan cost typed on a project’s tasks count in its planned income and cost.
         </div>
       </div>
-    </PageShell>
+    </TaskShell>
   );
 }
 
@@ -912,8 +927,95 @@ function useColumnPrefs() {
   };
 }
 
+/** Rows per page, order and folder, kept with Save Layout (the columns are remembered as they change). */
+const LAYOUT_KEY = 'tasks/list/layout';
+type Folder = 'open' | 'closed' | 'high';
+
+type RowActs = {
+  toggle: (id: string) => void;
+  complete: (id: string) => void;
+  edit: (id: string) => void;
+  ask: (id: string | null) => void;
+  remove: (id: string) => void;
+};
+
+/** One task in the list. It is drawn again only when something shown in it changes: `sig` is the
+    task's own content (tasks are changed in place), so typing in a filter, ticking another row or
+    dragging a column leaves it alone. */
+const TaskRow = React.memo(function TaskRow({
+  t,
+  st,
+  picked,
+  asking,
+  cols,
+  sized,
+  acts,
+}: {
+  t: any;
+  sig: string;
+  st: string;
+  picked: boolean;
+  asking: boolean;
+  cols: TaskCol[];
+  /** Keys of the columns with a width of their own, joined with commas. */
+  sized: string;
+  acts: RowActs;
+}) {
+  const own = sized.split(',');
+  return (
+    <tr className={picked ? 'on' : ''}>
+      <td className="chk" data-noexport="1">
+        <input type="checkbox" checked={picked} onChange={() => acts.toggle(t.id)} aria-label={`Select ${t.text}`} />
+      </td>
+      <td className="nowrap tacts" data-noexport="1">
+        {asking ? (
+          <span className="task-confirm">
+            Delete?
+            <button type="button" className="btn sm bad" onClick={() => acts.remove(t.id)}>Yes</button>
+            <button type="button" className="btn sm" onClick={() => acts.ask(null)}>No</button>
+          </span>
+        ) : (
+          <span className="rowtools">
+            {st !== 'Completed' && (
+              <button type="button" className="iconbtn" title="Mark as completed" aria-label="Mark as completed" onClick={() => acts.complete(t.id)}>
+                <Icon name="ok" />
+              </button>
+            )}
+            <ThreadButton coll="tasks" id={t.id} />
+            <button type="button" className="iconbtn" title="Edit" aria-label="Edit task" onClick={() => acts.edit(t.id)}>
+              <Icon name="edit" />
+            </button>
+            <button type="button" className="iconbtn" title="Delete" aria-label="Delete task" onClick={() => acts.ask(t.id)}>
+              <Icon name="trash" />
+            </button>
+          </span>
+        )}
+      </td>
+      {cols.map((c) => {
+        const cell =
+          c.key === 'subject' ? (
+            <td key="subject" className="tsubj">
+              <button type="button" className={`tname ${st === 'Completed' ? 'done' : ''}`} onClick={() => acts.edit(t.id)} title="Open to edit">
+                {t.text}
+              </button>
+            </td>
+          ) : (
+            c.td(t, st)
+          );
+        // A column dragged narrower clips its cells instead of pushing the table wider.
+        return own.includes(c.key) && React.isValidElement(cell)
+          ? React.cloneElement(cell as React.ReactElement<any>, {
+              style: { width: `var(--w-${c.key})`, maxWidth: `var(--w-${c.key})` },
+              className: `${(cell.props as any).className || ''} tsized`,
+            })
+          : cell;
+      })}
+    </tr>
+  );
+});
+
 export function TasksPage() {
-  const { tab, toast, refreshData, openModal, openEdit, goto, exportCsv, exportXls, print } = useApp();
+  const { dataVersion, tab, toast, refreshData, openModal, openEdit, goto, exportCsv, exportXls, print } = useApp();
 
   // Filters live here so "Tasks" from a project row lands on that project's tasks.
   const [fId, setFId] = useState('');
@@ -924,7 +1026,7 @@ export function TasksPage() {
   const [fWho, setFWho] = useState('');
   const [fBusiness, setFBusiness] = useState('');
   // The folder the list is opened on: open tasks, closed tasks, or open High / Urgent ones.
-  const [folder, setFolder] = useState<'open' | 'closed' | 'high'>('open');
+  const [folder, setFolder] = useState<Folder>('open');
   const [newest, setNewest] = useState(true);
   // Projects, filters and totals can each be hidden for more room; remembered in this browser.
   const PANELS = [['projects', 'projects'], ['filters', 'filters'], ['totals', 'totals']] as const;
@@ -944,6 +1046,28 @@ export function TasksPage() {
   });
   const [pageSize, setPageSize] = useState(100);
   const [shown, setShown] = useState(100);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem(LAYOUT_KEY) || 'null');
+      if (!v) return;
+      if (PAGE_SIZES.includes(v.pageSize)) {
+        setPageSize(v.pageSize);
+        setShown(v.pageSize);
+      }
+      if (typeof v.newest === 'boolean') setNewest(v.newest);
+      if (['open', 'closed', 'high'].includes(v.folder)) setFolder(v.folder);
+    } catch {
+      /* a broken saved layout is ignored */
+    }
+  }, []);
+  const saveLayout = () => {
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ pageSize, newest, folder }));
+      toast('Layout saved');
+    } catch {
+      toast('The layout could not be saved in this browser');
+    }
+  };
   const [picked, setPicked] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [fPeriod, setFPeriod] = useState('');
@@ -956,7 +1080,12 @@ export function TasksPage() {
   // Columns can be hidden and widened or narrowed by dragging the edge of their heading.
   const colPrefs = useColumnPrefs();
   const visibleProjects = M.DATA.taskProjects.filter((p: any) => !colPrefs.prefs.hidden.includes('project:' + p.id));
-  const taskCols = orderedCols.filter((c) => c.key === 'subject' || !colPrefs.prefs.hidden.includes(c.key));
+  const colKeys = orderedCols.filter((c) => c.key === 'subject' || !colPrefs.prefs.hidden.includes(c.key)).map((c) => c.key).join(',');
+  const taskCols = useMemo(() => colKeys.split(',').map((k) => TASK_COLS.find((c) => c.key === k) as TaskCol), [colKeys]);
+  // Widths are variables on the table, so dragging one moves the column without drawing any row again.
+  const widths = colPrefs.prefs.widths;
+  const sized = Object.keys(widths).sort().join(',');
+  const tableRef = useRef<HTMLTableElement | null>(null);
   const [colMenu, setColMenu] = useState(false);
   const [fStage, setFStage] = useState('');
   const resizing = useRef(false);
@@ -967,9 +1096,15 @@ export function TasksPage() {
     const x0 = e.clientX;
     const w0 = th.getBoundingClientRect().width;
     resizing.current = true;
-    const move = (ev: PointerEvent) => colPrefs.resize(key, w0 + ev.clientX - x0);
+    let w = w0;
+    colPrefs.resize(key, w0);
+    const move = (ev: PointerEvent) => {
+      w = Math.max(60, Math.min(640, Math.round(w0 + ev.clientX - x0)));
+      tableRef.current?.style.setProperty(`--w-${key}`, `${w}px`);
+    };
     const end = () => {
       resizing.current = false;
+      colPrefs.resize(key, w);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
     };
@@ -978,7 +1113,7 @@ export function TasksPage() {
   };
   const thProps = (c: TaskCol) => {
     const hp = headProps(c.key, c.thCls);
-    const w = colPrefs.prefs.widths[c.key];
+    const w = widths[c.key] ? `var(--w-${c.key})` : undefined;
     return {
       ...hp,
       style: w ? { width: w, minWidth: w, maxWidth: w } : undefined,
@@ -1009,6 +1144,83 @@ export function TasksPage() {
     goto('tasks/list');
   };
 
+  // What the filters let through, worked out again only when a filter or a record changes. The two
+  // boxes typed in wait for the typing, so letters appear at once however long the list is.
+  const idQ = useDeferredValue(fId).trim().toLowerCase();
+  const q = useDeferredValue(fText).trim().toLowerCase();
+  const pr = periodRange(fPeriod, fMonth, fYear, fFrom, fTo);
+  const matching: any[] = useMemo(() => {
+    const range = periodRange(fPeriod, fMonth, fYear, fFrom, fTo);
+    return M.DATA.tasks
+      .filter((t: any) => {
+        if (idQ && !String(t.id).toLowerCase().includes(idQ)) return false;
+        if (q && !(String(t.text) + ' ' + String(t.description || '')).toLowerCase().includes(q)) return false;
+        if (fProject === '-' ? !!t.projectId : fProject && t.projectId !== fProject) return false;
+        if (fStatus && M.taskStatus(t) !== fStatus) return false;
+        if (fPriority && (t.priority || 'Low') !== fPriority) return false;
+        if (fWho && (t.assignee || '') !== fWho) return false;
+        if (fBusiness && (t.business || '') !== fBusiness) return false;
+        if (range && !M.taskInRange(t, range)) return false;
+        return true;
+      })
+      .sort((a: any, b: any) => {
+        const d = String(a.id).localeCompare(String(b.id));
+        return newest ? -d : d;
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataVersion, idQ, q, fProject, fStatus, fPriority, fWho, fBusiness, fPeriod, fMonth, fYear, fFrom, fTo, newest]);
+  const { rows, folderCounts, stageCounts } = useMemo(() => {
+    const folderCounts: Record<string, number> = { open: 0, closed: 0, high: 0 };
+    const stageCounts: Record<string, number> = { '': 0 };
+    const rows: any[] = [];
+    matching.forEach((t) => {
+      const inStage = !fStage || t.stage === fStage;
+      if (inStage) M.TASK_FOLDERS.forEach((f: string) => M.taskFolder(t, f) && folderCounts[f]++);
+      if (!M.taskFolder(t, folder)) return;
+      stageCounts['']++;
+      if (t.stage) stageCounts[t.stage] = (stageCounts[t.stage] || 0) + 1;
+      if (inStage) rows.push(t);
+    });
+    return { rows, folderCounts, stageCounts };
+  }, [matching, folder, fStage]);
+  const visible = useMemo(
+    () =>
+      rows.slice(0, shown).map((t) => {
+        // The project's own status is shown on the row too.
+        const proj = t.projectId ? M.DATA.taskProjects.find((p: any) => p.id === t.projectId) : null;
+        return { t, st: M.taskStatus(t) as string, sig: JSON.stringify(t) + (proj ? proj.status : '') };
+      }),
+    [rows, shown]
+  );
+  // Totals and the success ratio count every matching task, whichever folder is open.
+  const totals = useMemo(() => M.taskTotals(matching), [matching]);
+  const { businesses, assignees, overdueTasks } = useMemo(
+    () => ({
+      businesses: M.taskBusinesses() as string[],
+      assignees: M.taskAssignees() as string[],
+      // The next thing to do: the oldest overdue work first.
+      overdueTasks: M.DATA.tasks.filter((t: any) => t.date instanceof Date && M.taskStatus(t) === 'Overdue').sort((a: any, b: any) => a.date - b.date) as any[],
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dataVersion]
+  );
+  // The same functions for every row, always acting on the latest state.
+  const latest = useRef<RowActs>(null as any);
+  latest.current = {
+    toggle: (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])),
+    complete: (id) => run(() => M.updateTask(id, { done: true }), 'Completed'),
+    edit: (id) => openEdit('tasks', id),
+    ask: setConfirm,
+    remove: (id) => run(() => { M.deleteTask(id); setConfirm(null); }, 'Task deleted'),
+  };
+  const [rowActs] = useState<RowActs>(() => ({
+    toggle: (id) => latest.current.toggle(id),
+    complete: (id) => latest.current.complete(id),
+    edit: (id) => latest.current.edit(id),
+    ask: (id) => latest.current.ask(id),
+    remove: (id) => latest.current.remove(id),
+  }));
+
   if (tab === 'projects') return <ProjectsView run={run} openTasks={openTasks} />;
   if (tab === 'plans') return <PlansView />;
   if (tab === 'summary') return <SummaryView openTasks={openTasks} />;
@@ -1016,44 +1228,12 @@ export function TasksPage() {
   // ========================================================================
   // TASK LIST
   // ========================================================================
-  const q = fText.trim().toLowerCase();
-  const pr = periodRange(fPeriod, fMonth, fYear, fFrom, fTo);
-  const matching = M.DATA.tasks
-    .filter((t: any) => {
-      const st = M.taskStatus(t);
-      if (fId && !String(t.id).toLowerCase().includes(fId.trim().toLowerCase())) return false;
-      if (q && !(String(t.text) + ' ' + String(t.description || '')).toLowerCase().includes(q)) return false;
-      if (fProject === '-' ? !!t.projectId : fProject && t.projectId !== fProject) return false;
-      if (fStatus && st !== fStatus) return false;
-      if (fPriority && (t.priority || 'Low') !== fPriority) return false;
-      if (fWho && (t.assignee || '') !== fWho) return false;
-      if (fBusiness && (t.business || '') !== fBusiness) return false;
-      if (pr && !M.taskInRange(t, pr)) return false;
-      return true;
-    })
-    .sort((a: any, b: any) => {
-      const d = String(a.id).localeCompare(String(b.id));
-      return newest ? -d : d;
-    });
-  const folderCount = (f: string) => matching.filter((t: any) => M.taskFolder(t, f) && (!fStage || t.stage === fStage)).length;
-  const inFolder = matching.filter((t: any) => M.taskFolder(t, folder));
-  const stageCount = (st: string) => inFolder.filter((t: any) => !st || t.stage === st).length;
-  const rows = inFolder.filter((t: any) => !fStage || t.stage === fStage);
-  const visible = rows.slice(0, shown);
   const filtered = !!(fId || fText || fProject || fStatus || fPriority || fWho || fBusiness || fPeriod || fStage);
-  // Totals and the success ratio count every matching task, whichever folder is open.
-  const totals = M.taskTotals(matching);
   const folderStatuses = folder === 'closed' ? ['Completed', 'Cancelled'] : M.TASK_STATUSES.filter((x: string) => x !== 'Completed' && x !== 'Cancelled').concat('Overdue');
   const years: number[] = [];
   for (let y = M.TODAY.getFullYear() + 1; y >= M.TODAY.getFullYear() - 5; y--) years.push(y);
-
-  // The next thing to do: overdue work first, then the nearest deadline.
-  const pending = M.DATA.tasks
-    .filter((t: any) => ['Completed', 'Cancelled'].indexOf(M.taskStatus(t)) < 0 && t.date instanceof Date)
-    .sort((a: any, b: any) => a.date - b.date);
-  const overdueTasks = pending.filter((t: any) => M.taskStatus(t) === 'Overdue');
   const whoText = (t: any) => [t.assignee, t.project].filter(Boolean).join(' · ');
-  const allPicked = visible.length > 0 && visible.every((t: any) => picked.includes(t.id));
+  const allPicked = visible.length > 0 && visible.every(({ t }) => picked.includes(t.id));
 
   const clear = () => {
     setFId('');
@@ -1066,11 +1246,15 @@ export function TasksPage() {
     setFPeriod('');
     setFStage('');
   };
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   return (
-    <PageShell
+    <TaskShell
       title="Tasks"
+      bar={
+        <button type="button" onClick={saveLayout} title="Keep the columns and their widths, rows per page, order and folder for next time">
+          <ErpIc name="save" /> Save Layout
+        </button>
+      }
       u="کام"
       p="Everything that needs doing, by project, status and priority."
       tools={false}
@@ -1136,10 +1320,10 @@ export function TasksPage() {
       <div className="tfilters" id="task-list-filters" style={hidden.filters ? { display: 'none' } : undefined}>
         <input className="f-id" value={fId} onChange={(e) => setFId(e.target.value)} placeholder="ID" aria-label="Filter by ID" />
         <input className="f-text" value={fText} onChange={(e) => setFText(e.target.value)} placeholder="Subject" aria-label="Filter by subject" />
-        {M.taskBusinesses().length > 0 && (
+        {businesses.length > 0 && (
           <select value={fBusiness} onChange={(e) => setFBusiness(e.target.value)} aria-label="Filter by business">
             <option value="">Business</option>
-            {M.taskBusinesses().map((b: string) => (
+            {businesses.map((b: string) => (
               <option key={b} value={b}>{b}</option>
             ))}
           </select>
@@ -1165,7 +1349,7 @@ export function TasksPage() {
         </select>
         <select value={fWho} onChange={(e) => setFWho(e.target.value)} aria-label="Filter by who it is assigned to">
           <option value="">Assigned to</option>
-          {M.taskAssignees().map((s: string) => (
+          {assignees.map((s: string) => (
             <option key={s} value={s}>{s}</option>
           ))}
         </select>
@@ -1277,7 +1461,7 @@ export function TasksPage() {
             >
               <Icon name={k === 'closed' ? 'ok' : k === 'high' ? 'warn' : 'grid'} size={14} />
               {label}
-              <span className="n">{folderCount(k)}</span>
+              <span className="n">{folderCounts[k]}</span>
             </button>
           ))}
         </div>
@@ -1297,7 +1481,7 @@ export function TasksPage() {
               }}
             >
               {st || 'All stages'}
-              <span className="n">{stageCount(st)}</span>
+              <span className="n">{stageCounts[st] || 0}</span>
             </button>
           ))}
         </div>
@@ -1341,14 +1525,14 @@ export function TasksPage() {
         </div>
       )}
       <TopScroll className="tlist">
-        <table className="ttable tgrid" data-export="1">
+        <table className="ttable tgrid" data-export="1" ref={tableRef} style={Object.fromEntries(Object.entries(widths).map(([k, w]) => [`--w-${k}`, `${w}px`])) as React.CSSProperties}>
           <thead>
             <tr>
               <th className="chk" data-noexport="1">
                 <input
                   type="checkbox"
                   checked={allPicked}
-                  onChange={() => setPicked(allPicked ? [] : visible.map((t: any) => t.id))}
+                  onChange={() => setPicked(allPicked ? [] : visible.map(({ t }) => t.id))}
                   aria-label="Select all"
                 />
               </th>
@@ -1375,60 +1559,9 @@ export function TasksPage() {
                 </td>
               </tr>
             ) : (
-              visible.map((t: any) => {
-                const st = M.taskStatus(t);
-                return (
-                  <tr key={t.id} className={picked.includes(t.id) ? 'on' : ''}>
-                    <td className="chk" data-noexport="1">
-                      <input type="checkbox" checked={picked.includes(t.id)} onChange={() => toggle(t.id)} aria-label={`Select ${t.text}`} />
-                    </td>
-                    <td className="nowrap tacts" data-noexport="1">
-                      {confirm === t.id ? (
-                        <span className="task-confirm">
-                          Delete?
-                          <button type="button" className="btn sm bad" onClick={() => run(() => { M.deleteTask(t.id); setConfirm(null); }, 'Task deleted')}>Yes</button>
-                          <button type="button" className="btn sm" onClick={() => setConfirm(null)}>No</button>
-                        </span>
-                      ) : (
-                        <span className="rowtools">
-                          {st !== 'Completed' && (
-                            <button type="button" className="iconbtn" title="Mark as completed" aria-label="Mark as completed" onClick={() => run(() => M.updateTask(t.id, { done: true }), 'Completed')}>
-                              <Icon name="ok" />
-                            </button>
-                          )}
-                          <ThreadButton coll="tasks" id={t.id} />
-                          <button type="button" className="iconbtn" title="Edit" aria-label="Edit task" onClick={() => openEdit('tasks', t.id)}>
-                            <Icon name="edit" />
-                          </button>
-                          <button type="button" className="iconbtn" title="Delete" aria-label="Delete task" onClick={() => setConfirm(t.id)}>
-                            <Icon name="trash" />
-                          </button>
-                        </span>
-                      )}
-                    </td>
-                    {taskCols.map((c) => {
-                      const cell =
-                        c.key === 'subject' ? (
-                          <td key="subject" className="tsubj">
-                            <button type="button" className={`tname ${st === 'Completed' ? 'done' : ''}`} onClick={() => openEdit('tasks', t.id)} title="Open to edit">
-                              {t.text}
-                            </button>
-                          </td>
-                        ) : (
-                          c.td(t, st)
-                        );
-                      // A column dragged narrower clips its cells instead of pushing the table wider.
-                      const w = colPrefs.prefs.widths[c.key];
-                      return w && React.isValidElement(cell)
-                        ? React.cloneElement(cell as React.ReactElement<any>, {
-                            style: { width: w, maxWidth: w },
-                            className: `${(cell.props as any).className || ''} tsized`,
-                          })
-                        : cell;
-                    })}
-                  </tr>
-                );
-              })
+              visible.map(({ t, st, sig }) => (
+                <TaskRow key={t.id} t={t} sig={sig} st={st} picked={picked.includes(t.id)} asking={confirm === t.id} cols={taskCols} sized={sized} acts={rowActs} />
+              ))
             )}
           </tbody>
         </table>
@@ -1449,6 +1582,6 @@ export function TasksPage() {
           )}
         </div>
       </TopScroll>
-    </PageShell>
+    </TaskShell>
   );
 }

@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useApp } from '../../context/AppContext';
 import { useMessages } from '../../context/MessagesContext';
 import { KINDS, MAX_BODY, validateSend, type MsgKind } from '../../lib/messages';
 import { uploadsReady, type Attachment } from '../../lib/uploads';
 import { AttachmentsField } from '../Attachments';
-import { MIcon, PeoplePicker, RecordPicker, type RecordRef } from './parts';
+import { ALONE_HINT, MIcon, PeoplePicker, RecordPicker, type RecordRef } from './parts';
 
 /** The window for writing a message, a reply or a forward. Opened from anywhere with openCompose(). */
 export function ComposeModal() {
@@ -17,6 +18,7 @@ export function ComposeModal() {
 
 function ComposeForm() {
   const { compose, closeCompose, members, me, hasRecords, send, nameOf } = useMessages();
+  const { toast } = useApp();
   const preset = compose || {};
   const replyTo = preset.replyTo || null;
 
@@ -47,6 +49,7 @@ function ComposeForm() {
       }
       return !b;
     });
+  const alone = !to.length && !(showCc && cc.length);
   const about = !record ? preset.about || null : null;
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -75,6 +78,7 @@ function ComposeForm() {
     setSending(true);
     try {
       await send(input);
+      toast(alone ? 'Saved — only you can see it' : 'Message sent');
       closeCompose();
     } catch (err: any) {
       setErrors({ _form: String(err && err.message ? err.message : err) });
@@ -133,7 +137,7 @@ function ComposeForm() {
               )}
             </div>
           </div>
-          {errors.to && <div className="mx-err">{errors.to}</div>}
+          {errors.to ? <div className="mx-err">{errors.to}</div> : alone && kind === 'info' && <div className="mx-alone">{ALONE_HINT}</div>}
           {showCc && (
             <div className="mx-row">
               <label htmlFor="mx-cc">Cc</label>
@@ -259,7 +263,7 @@ function ComposeForm() {
             <>
               <button type="button" className="btn pri" onClick={submit} disabled={sending}>
                 {sending ? <span className="mx-spin" /> : <MIcon name="send" size={14} />}
-                {sending ? 'Sending…' : 'Send'}
+                {sending ? 'Sending…' : alone && kind === 'info' ? 'Save for myself' : 'Send'}
               </button>
               <button type="button" className="btn gh" onClick={tryClose} disabled={sending}>
                 Cancel

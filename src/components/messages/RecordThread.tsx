@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useApp } from '../../context/AppContext';
 import { useMessages } from '../../context/MessagesContext';
-import { FLAGS, flagOf, KINDS, validateSend, type Message, type MsgKind } from '../../lib/messages';
+import { FLAGS, flagOf, isNote, KINDS, ONLY_ME, validateSend, type Message, type MsgKind } from '../../lib/messages';
 import { kindOf, sectionOfColl } from '../../lib/record-links';
-import { Avatar, dayGroup, FlagPicker, MIcon, PeoplePicker, StatusTag } from './parts';
+import { lookStyle, useLookView } from './Look';
+import { ALONE_HINT, Avatar, dayGroup, FlagPicker, MIcon, PeoplePicker, StatusTag } from './parts';
 
 /** Everything said about one record — or about a whole module — newest first, with a box to add
     to it. Slides in from the right; it can be widened by its edge, or opened full screen. */
@@ -34,6 +36,8 @@ const store = (k: string, v: string) => {
 
 function Drawer({ onClose }: { onClose: () => void }) {
   const { thread, messages, mine, isAdmin, me, members, send, mark, openMessage, nameOf, settle } = useMessages();
+  const { toast } = useApp();
+  const { view } = useLookView();
   const t = thread!;
   // A module's messages (e.g. everything about Sales), or one record's.
   const moduleMode = !t.coll && !!t.section;
@@ -210,6 +214,7 @@ function Drawer({ onClose }: { onClose: () => void }) {
     setSending(true);
     try {
       await send(input);
+      toast(alone ? 'Saved — only you can see it' : 'Message sent');
       setBody('');
       setSubject('');
       setKind('info');
@@ -222,6 +227,7 @@ function Drawer({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const alone = !to.length && !(showCc && cc.length);
   const titleOf = moduleMode ? `${t.module} — comments` : `${t.module} ${t.label}`;
   const shown = byDate ? groups : [{ key: '', items: list }];
 
@@ -229,7 +235,7 @@ function Drawer({ onClose }: { onClose: () => void }) {
     <div className={`mx-drawer-wrap erp-cwrap ${closing ? 'closing' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <aside
         className={`mx-drawer erp-cbox ${big ? 'big' : ''}`}
-        style={big ? undefined : { width: `min(${width}px, 100%)` }}
+        style={{ ...lookStyle(view), ...(big ? {} : { width: `min(${width}px, 100%)` }) }}
         role="dialog"
         aria-modal="true"
         aria-label={`Comments about ${t.label}`}
@@ -325,7 +331,7 @@ function Drawer({ onClose }: { onClose: () => void }) {
               <label>To :</label>
               <PeoplePicker value={to} onChange={(v) => { setTo(v); setErrors((x) => ({ ...x, to: '' })); }} people={people} placeholder="Tag people… (type a name)" invalid={!!errors.to} />
             </div>
-            {errors.to && <div className="mx-err">{errors.to}</div>}
+            {errors.to ? <div className="mx-err">{errors.to}</div> : alone && kind === 'info' && <div className="mx-alone">{ALONE_HINT}</div>}
             <div className="erp-cnew-row">
               <label>CC :</label>
               <PeoplePicker value={cc} onChange={(v) => { setCc(v); setShowCc(true); }} people={people.filter((p) => !to.includes(p.uid))} placeholder="Who should also see it…" />
@@ -366,7 +372,7 @@ function Drawer({ onClose }: { onClose: () => void }) {
             {errors.body && <div className="mx-err">{errors.body}</div>}
             {errors._form && <div className="mx-err">{errors._form}</div>}
             <button type="button" className="erp-csend" onClick={submit} disabled={sending} title="Send (Ctrl + Enter)">
-              {sending ? 'Sending…' : replyTo ? '✉ Send Reply' : '✉ Send Comment'}
+              {sending ? 'Sending…' : alone && kind === 'info' ? '✔ Save for myself' : replyTo ? '✉ Send Reply' : '✉ Send Comment'}
             </button>
           </div>
         ) : (
@@ -480,7 +486,7 @@ function Comment({
       )}
       <div className="erp-cmt-tags">
         <div>
-          <i>Tagged :</i> <b>{m.toUids.map(dotted).join(', ')}</b>
+          <i>Tagged :</i> <b>{isNote(m) ? `${ONLY_ME} (private note)` : m.toUids.map(dotted).join(', ')}</b>
         </div>
         {m.ccUids.length > 0 && (
           <div>

@@ -21,6 +21,8 @@ export interface Look {
   pageBg?: string;
   /** Set once the Messages shortcut has been put first (client list, Dec 2026). */
   scMsg?: boolean;
+  /** Set once the Loans shortcut has been added (client list, 24 Dec 2026). */
+  scLoan?: boolean;
 }
 
 /** Backgrounds for the working pages, drawn from the theme's colours so every theme matches. */
@@ -150,7 +152,7 @@ export const SHORTCUTS: ShortcutDef[] = [
   { id: 'salary', label: 'Salary', sub: 'Pay an employee', icon: 'agents', modal: 'salary', need: 'salaries' },
   { id: 'bill', label: 'Bill', sub: 'Utility or rent bill', icon: 'finance', modal: 'bill', need: 'bills' },
   { id: 'agent', label: 'Agent', sub: 'Add a property agent', icon: 'commission', modal: 'agent' },
-  { id: 'loan', label: 'Loan', sub: 'Borrowed or lent', icon: 'finance', modal: 'loan', need: 'payables' },
+  { id: 'loan', label: 'Loans', sub: 'Payable and receivable', icon: 'finance', go: 'finance/loans', need: 'payables' },
 ];
 export const MAX_SHORTCUTS = 6;
 
@@ -160,8 +162,9 @@ export const DEFAULT_LOOK: Look = {
   icons: 'classic',
   seed: 7,
   pageBg: 'aurora',
-  shortcuts: ['messages', 'proforma', 'saleInvoice', 'purchaseInvoice'],
+  shortcuts: ['messages', 'proforma', 'saleInvoice', 'purchaseInvoice', 'loan'],
   scMsg: true,
+  scLoan: true,
 };
 
 export const findTheme = (id: string) => THEMES.find((t) => t.id === id);
@@ -321,6 +324,11 @@ export function loadLook(): Look {
       if (!x.scMsg) {
         look.shortcuts = ['messages', ...look.shortcuts.filter((id) => id !== 'messages')];
         look.scMsg = true;
+      }
+      // Loans is added at the end, once, if there is room; it can be removed again too.
+      if (!x.scLoan) {
+        if (!look.shortcuts.includes('loan') && look.shortcuts.length < MAX_SHORTCUTS) look.shortcuts = [...look.shortcuts, 'loan'];
+        look.scLoan = true;
       }
       look.shortcuts = look.shortcuts.filter((id) => SHORTCUTS.some((s) => s.id === id)).slice(0, MAX_SHORTCUTS);
       return look;

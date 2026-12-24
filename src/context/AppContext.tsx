@@ -861,14 +861,17 @@ export const FORMS_DEF: Record<string, any> = {
         l: 'Progress (%)',
         type: 'number',
         min: 0,
-        auto: (v: any) => (n(v.plannedHours) > 0 ? `Auto: ${Math.min(100, Math.round((n(v.timeSpent) / n(v.plannedHours)) * 100))}% (time spent of planned)` : '0'),
-        hint: 'How far along it is. A completed task is 100%.',
+        auto: (v: any) => (n(v.plannedHours) > 0 ? `Auto: ${M.hoursProgress(v.plannedHours, v.timeSpent)}% (time spent of planned)` : '0'),
+        hint: 'How far along it is. 100% marks the task Completed.',
       },
       { k: 'description', l: 'Details', ph: 'Optional notes', full: true },
     ],
     // A completed task has a completed date, and a completed date makes the task completed.
     onChange: (key: string, value: any, prev: any) => {
-      if (key === 'status') return value === 'Completed' ? (prev.doneAt ? null : { doneAt: dstr(M.TODAY) }) : { doneAt: '' };
+      // 100% and Completed always go together, so an open task never shows as finished.
+      if (key === 'status') return value === 'Completed' ? (prev.doneAt ? null : { doneAt: dstr(M.TODAY) }) : { doneAt: '', ...(n(prev.progress) >= 100 ? { progress: '' } : {}) };
+      if (key === 'progress' && n(value) === 100) return prev.status === 'Completed' ? null : { status: 'Completed', doneAt: dstr(M.TODAY) };
+      if (key === 'progress' && value !== '' && n(value) < 100 && prev.status === 'Completed') return { status: 'Working', doneAt: '' };
       if (key === 'doneAt' && value) return prev.status === 'Completed' ? null : { status: 'Completed' };
       return null;
     },
@@ -1202,6 +1205,7 @@ export const FORMS_DEF: Record<string, any> = {
       { g: 'Loan' },
       { k: 'side', l: 'Loan payable / receivable', type: 'select', opts: () => M.LOAN_SIDES, def: 'payable', req: true, hint: 'Payable: money we borrowed and must pay back. Receivable: money we lent and will get back.' },
       { k: 'party', l: 'Lender / borrower', req: true, ph: 'Person, company or bank' },
+      { k: 'relation', l: 'Relation', type: 'select', opts: () => [['', '— Select —'], ...M.LOAN_RELATIONS.map((x: string) => [x, x])], hint: 'Family, friend, business or bank.' },
       { k: 'contact', l: 'Phone', ph: '0300 1234567' },
       { k: 'cnic', l: 'CNIC', ph: '35202-1234567-1' },
       { k: 'date', l: 'Date taken / given', type: 'date', def: () => dstr(M.TODAY), req: true },

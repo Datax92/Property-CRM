@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './messages.css';
 import { useMessages, useMessagesOptional } from '../../context/MessagesContext';
-import { avatarHue, FLAGS, flagOf, type FlagId, type Member, type Message } from '../../lib/messages';
+import { avatarHue, FLAGS, flagOf, isNote, ONLY_ME, type FlagId, type Member, type Message } from '../../lib/messages';
 import { RECORD_KINDS, kindOf, recordLink, searchRecords } from '../../lib/record-links';
 import { useApp } from '../../context/AppContext';
 import { NAV } from '../../lib/constants';
@@ -632,6 +632,9 @@ export function ModuleThreadButton() {
   );
 }
 
+/** Shown while a message has nobody in To. */
+export const ALONE_HINT = 'Nobody chosen: it is kept as your own note. No one else sees it.';
+
 /* ------------------------------ one message, in full ------------------------------ */
 
 export function MessageCard({
@@ -661,7 +664,7 @@ export function MessageCard({
             </time>
           </div>
           <div className="mx-card-to">
-            <span>To</span> {to.join(', ') || '—'}
+            <span>To</span> {to.join(', ') || (isNote(m) ? ONLY_ME : '—')}
             {cc.length > 0 && (
               <>
                 {' '}

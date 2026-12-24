@@ -2398,6 +2398,7 @@ export function normalizeLedger(name, rows) {
   if (name === 'income') rows.forEach((x) => { x.outstanding = Math.max(0, (x.amount || 0) - (x.received || 0)); x.status = incomeStatus(x); });
   if (name === 'commissions') rows.forEach((c) => { if (c.outstanding > 0 && isDate(c.date) && c.date < addDays(TODAY, -30)) c.status = 'Overdue'; });
   if (name === 'loans') rows.forEach((x) => { x.outstanding = Math.max(0, (x.amount || 0) - (x.repaid || 0)); x.status = loanStatus(x); });
+  if (name === 'tasks') rows.forEach((t) => { if (taskStatus(t) !== 'Completed') t.progress = openProgress(t.progress); });
   if (name === 'projects') syncProjects(rows);
   if (name === 'categories') syncCategories(rows);
   if (name === 'payments') rows.sort((a, b) => b.date - a.date);
@@ -3249,17 +3250,20 @@ function taskBody(v) {
     // The plan: hours of work and what it is worth or will cost; then the hours spent so far and
     // how far along it is, as the person doing it declares it.
     plannedHours: num(v.plannedHours), planWorth: num(v.planWorth), planCost: num(v.planCost),
-    timeSpent: num(v.timeSpent), progress: status === 'Completed' ? 100 : Math.max(0, Math.min(100, num(v.progress))),
+    timeSpent: num(v.timeSpent), progress: status === 'Completed' ? 100 : openProgress(v.progress),
     description: v.description || '',
   };
 }
 const num = (x) => (x === '' || x == null || isNaN(+x) ? 0 : +x);
+/** Only a completed task is 100%: a 100 left on an open one (it was completed, then reopened) is dropped. */
+const openProgress = (p) => (num(p) >= 100 ? 0 : Math.max(0, num(p)));
+/** Progress worked out from hours spent of hours planned. All the hours used is not yet finished, so it stops at 99. */
+export const hoursProgress = (planned, spent) => (num(planned) > 0 ? Math.min(99, Math.round((num(spent) / num(planned)) * 100)) : 0);
 
 /** How far along a task is: completed is 100%, else what was declared, else hours spent of hours planned. */
 export function taskProgress(t) {
   if (taskStatus(t) === 'Completed') return 100;
-  if (t.progress > 0) return Math.min(100, t.progress);
-  return t.plannedHours > 0 ? Math.min(100, Math.round(((t.timeSpent || 0) / t.plannedHours) * 100)) : 0;
+  return openProgress(t.progress) || hoursProgress(t.plannedHours, t.timeSpent);
 }
 
 /** Whether a task falls in a period: its span, from its start (or when it was made) to its deadline, touches it. */
@@ -3616,6 +3620,8 @@ export const LOAN_SIDES = [
   ['payable', 'Payable — we borrowed'],
   ['receivable', 'Receivable — we lent'],
 ];
+/** Who the loan is with, so family and friends are told apart from banks and businesses. */
+export const LOAN_RELATIONS = ['Family', 'Friend', 'Business', 'Bank', 'Other'];
 export const loanSideLabel = (side) => (side === 'receivable' ? 'Receivable' : 'Payable');
 
 export function loanStatus(x) {
@@ -3632,7 +3638,7 @@ function loanBody(v) {
   if (!party) throw new Error(v.side === 'receivable' ? 'Enter who the money was lent to.' : 'Enter who lent the money.');
   return {
     side: v.side === 'receivable' ? 'receivable' : 'payable',
-    party, contact: String(v.contact || '').trim(), cnic: String(v.cnic || '').trim(),
+    party, relation: LOAN_RELATIONS.indexOf(v.relation) >= 0 ? v.relation : '', contact: String(v.contact || '').trim(), cnic: String(v.cnic || '').trim(),
     date: parseDate(v.date), dueDate: v.dueDate ? parseDate(v.dueDate) : null,
     amount, rate: v.rate === '' || v.rate == null ? 0 : Math.max(0, +v.rate || 0),
     office: v.office || OFFICES[0], purpose: String(v.purpose || '').trim(), note: String(v.note || '').trim(),

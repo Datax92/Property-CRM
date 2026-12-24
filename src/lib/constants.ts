@@ -213,7 +213,7 @@ export const PAGE_META: Record<string, { t: string; u?: string; p?: string }> = 
   'bank/transfers': { t: 'Transfers', u: 'منتقلی', p: 'Money moved between the company’s own accounts — cash deposited, cash drawn, bank to bank.' },
   'finance/cashflow': { t: 'Cash flow', u: 'نقدی بہاؤ', p: 'Money received and paid, what each bank and cash account holds, and the opening and closing balance.' },
   'finance/payables': { t: 'Accounts payable', u: 'واجب الادا', p: 'What the company owes sellers, agents, staff, vendors and the tax authority.' },
-  'finance/loans': { t: 'Loans', u: 'قرض', p: 'Loans payable (money the company borrowed) and loans receivable (money it lent), entered by hand, with what has been paid back and what is still owed.' },
+  'finance/loans': { t: 'Loans payable / receivable', u: 'قرض', p: 'Loans payable (money borrowed, e.g. from family, friends or a bank) and loans receivable (money lent to them), entered by hand, with what has been paid back and what is still owed.' },
   'finance/assets': { t: 'Assets', u: 'اثاثے', p: 'Things the company bought to keep — furniture, computers, vehicles. Recorded as assets, so they are not charged against profit.' },
   'costs/expenses': { t: 'Expenses', u: 'اخراجات', p: 'Office, personal and other expenses by category and vendor, with anything still unpaid. Assets are kept under Finance → Assets.' },
   'costs/salaries': { t: 'Employee salaries', u: 'تنخواہیں', p: 'Basic, bonus, allowance and deductions per employee.' },

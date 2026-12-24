@@ -80,11 +80,13 @@ service cloud.firestore {
         && request.resource.data.id == id
         && request.resource.data.fromUid == request.auth.uid
         && people() is list
-        && people().size() >= 2
+        && people().size() >= 1
         && people().size() <= 50
         && request.auth.uid in people()
         && request.resource.data.toUids is list
-        && request.resource.data.toUids.size() >= 1
+        // Sent to nobody it is a private note: only the writer is on it, and it asks nothing of anyone.
+        && (request.resource.data.toUids.size() >= 1
+            || (people().size() == 1 && request.resource.data.kind == 'info'))
         && people().hasAll(request.resource.data.toUids)
         && request.resource.data.ccUids is list
         && people().hasAll(request.resource.data.ccUids)

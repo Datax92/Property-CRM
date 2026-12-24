@@ -747,11 +747,13 @@ body.mx-resizing, body.mx-resizing * { cursor: col-resize !important; user-selec
    ERP look (client reference: his ERP's notification box, Dec 2026).
    Office-blue skin: light blue panels, gradient bars, a plain grid.
    ===================================================================== */
-.erp {
+.erp, .tskin {
   --e-bg: #C9DCF2; --e-panel: #D7E6F8; --e-line: #8EB1DE; --e-line2: #B5CDEB; --e-ink: #15325C; --e-blue: #1F5FBF;
   --e-bar: linear-gradient(#F5F9FE, #DCE8F8 55%, #CBDDF4); --e-bar-on: linear-gradient(#FFF6D9, #FFE29A 55%, #FFD465);
   --e-head: linear-gradient(#FDFEFF, #E1ECF9);
-  font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 12.5px; color: var(--e-ink);
+}
+.erp {
+  font-family: var(--e-font, 'Segoe UI', Tahoma, Arial, sans-serif); font-size: 12.5px; color: var(--e-ink);
   padding: 10px 12px 14px; background: var(--e-bg); min-height: calc(100vh - var(--nav-h));
 }
 .erp button { font: inherit; color: inherit; }
@@ -927,7 +929,7 @@ body.mx-resizing, body.mx-resizing * { cursor: col-resize !important; user-selec
 }
 .erp-win-cap {
   display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 4px 0 10px; color: #fff;
-  background: var(--e-cap, linear-gradient(#6B93D0, #3F69AE)); font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 12.5px;
+  background: var(--e-cap, linear-gradient(#6B93D0, #3F69AE)); font-family: var(--e-font, 'Segoe UI', Tahoma, sans-serif); font-size: 12.5px;
 }
 .erp-win-cap span { display: inline-flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .erp-win-cap button { width: 26px; height: 22px; font-size: 18px; line-height: 1; color: #fff; }
@@ -950,7 +952,7 @@ body.mx-resizing, body.mx-resizing * { cursor: col-resize !important; user-selec
 .erp-cbox {
   --e-line: #8EB1DE; --e-line2: #B5CDEB; --e-ink: #15325C; --e-blue: #1F5FBF;
   width: min(470px, 100%); background: #D7E6F8; border-right: 1px solid #5A7FB8; box-shadow: 4px 0 18px rgba(0,0,0,.25);
-  font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 12.5px; color: var(--e-ink);
+  font-family: var(--e-font, 'Segoe UI', Tahoma, Arial, sans-serif); font-size: 12.5px; color: var(--e-ink);
   animation: erp-slidein .22s var(--ease) both;
 }
 @keyframes erp-slidein { from { transform: translateX(-100%); } }
@@ -1058,7 +1060,7 @@ body.mx-resizing, body.mx-resizing * { cursor: col-resize !important; user-selec
 .mx-modal-thread .mx-tbtn:hover { background: linear-gradient(#FFFBEA, #FFE29A); color: #15325C; }
 .mx-modal-thread .mx-tbtn.unread { background: linear-gradient(#FFFBEA, #FFD465); color: #15325C; border-color: #C9A23A; }
 /* Inside the message window: the same Office-blue look. */
-.erp-win { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background: var(--e-panel, #D7E6F8) !important; }
+.erp-win { font-family: var(--e-font, 'Segoe UI', Tahoma, Arial, sans-serif); background: var(--e-panel, #D7E6F8) !important; }
 .erp-win .mx-read-bar { background: linear-gradient(#F5F9FE, #DCE8F8 55%, #CBDDF4); border-bottom: 1px solid #8EB1DE; }
 .erp-win .mx-read-bar .btn { background: linear-gradient(#FFFFFF, #D6E5F8); border: 1px solid #7FA2D3; border-radius: 3px; color: #15325C; }
 .erp-win .mx-read-bar .btn:hover, .erp-win .mx-read-bar .iconbtn:hover { background: linear-gradient(#FFFBEA, #FFE29A); }
@@ -1081,15 +1083,15 @@ body.mx-resizing, body.mx-resizing * { cursor: col-resize !important; user-selec
    columns From · To · Date · Module · Subject · About · Status; the message window
    in two halves — the message on the left, the record it is about on the right.
    ===================================================================== */
-.erp { --e-fs: 13px; --e-rowh: calc(var(--e-fs) * 2.2); }
-.erp.erp-fs-s { --e-fs: 11.5px; }
-.erp.erp-fs-m { --e-fs: 13px; }
-.erp.erp-fs-l { --e-fs: 14.5px; }
-.erp.erp-fs-xl { --e-fs: 16px; }
-.erp.erp-sp-tight { --e-rowh: calc(var(--e-fs) * 1.7); }
-.erp.erp-sp-m { --e-rowh: calc(var(--e-fs) * 2.2); }
-.erp.erp-sp-wide { --e-rowh: calc(var(--e-fs) * 2.8); }
-.erp.erp-sp-xwide { --e-rowh: calc(var(--e-fs) * 3.5); }
+.erp, .tskin { --e-fs: 13px; --e-rowh: calc(var(--e-fs) * 2.2); }
+:is(.erp, .tskin).erp-fs-s { --e-fs: 11.5px; }
+:is(.erp, .tskin).erp-fs-m { --e-fs: 13px; }
+:is(.erp, .tskin).erp-fs-l { --e-fs: 14.5px; }
+:is(.erp, .tskin).erp-fs-xl { --e-fs: 16px; }
+:is(.erp, .tskin).erp-sp-tight { --e-rowh: calc(var(--e-fs) * 1.7); }
+:is(.erp, .tskin).erp-sp-m { --e-rowh: calc(var(--e-fs) * 2.2); }
+:is(.erp, .tskin).erp-sp-wide { --e-rowh: calc(var(--e-fs) * 2.8); }
+:is(.erp, .tskin).erp-sp-xwide { --e-rowh: calc(var(--e-fs) * 3.5); }
 .erp.erp-fs-s, .erp.erp-fs-m, .erp.erp-fs-l, .erp.erp-fs-xl { font-size: var(--e-fs); }
 .erp .erp-gc { height: calc(var(--e-fs) * 2.1); }
 .erp .erp-group-h { height: calc(var(--e-fs) * 2); }
@@ -1100,19 +1102,19 @@ body.mx-resizing, body.mx-resizing * { cursor: col-resize !important; user-selec
 .erp-fs-xl .erp-shot, .erp-fs-xl .erp-win .mx-facts { font-size: 16px; }
 
 /* colours */
-.erp.erp-th-silver {
+:is(.erp, .tskin).erp-th-silver {
   --e-bg: #D9DDE3; --e-panel: #E6E9ED; --e-line: #A3ABB7; --e-line2: #C8CDD5; --e-ink: #23303F; --e-blue: #2F5D8A;
   --e-bar: linear-gradient(#FAFBFC, #E4E7EB 55%, #D6DAE0); --e-bar-on: linear-gradient(#FFF6D9, #FFE29A 55%, #FFD465);
   --e-head: linear-gradient(#FFFFFF, #E9ECF0); --e-group: #EEF0F3; --e-hover: #F3F5F8; --e-pick: #E3E7EC; --e-rowline: #ECEEF1;
   --e-cap: linear-gradient(#8C97A6, #5D6878);
 }
-.erp.erp-th-green {
+:is(.erp, .tskin).erp-th-green {
   --e-bg: #CFE5D3; --e-panel: #DDEFE0; --e-line: #8DBE97; --e-line2: #B7D8BD; --e-ink: #1D3B25; --e-blue: #2E7D32;
   --e-bar: linear-gradient(#F6FBF7, #DDEFE1 55%, #CBE5D0); --e-bar-on: linear-gradient(#FFF6D9, #FFE29A 55%, #FFD465);
   --e-head: linear-gradient(#FDFFFD, #E3F2E6); --e-group: #E6F3E8; --e-hover: #F1F8F2; --e-pick: #E1F0E4; --e-rowline: #E8F1EA;
   --e-cap: linear-gradient(#6DB57A, #3C8A4B);
 }
-.erp.erp-th-maroon {
+:is(.erp, .tskin).erp-th-maroon {
   --e-bg: #EAD7DC; --e-panel: #F3E6E9; --e-line: #C39AA5; --e-line2: #DCC2C9; --e-ink: #4A1A26; --e-blue: #8E2440;
   --e-bar: linear-gradient(#FDF8F9, #F1E1E5 55%, #E7CFD5); --e-bar-on: linear-gradient(#FFF6D9, #FFE29A 55%, #FFD465);
   --e-head: linear-gradient(#FFFDFD, #F4E7EA); --e-group: #F5E9EC; --e-hover: #FBF3F5; --e-pick: #F2E2E6; --e-rowline: #F2E6E9;
@@ -1190,23 +1192,23 @@ body.mx-resizing, body.mx-resizing * { cursor: col-resize !important; user-selec
 }
 
 /* Client list, Dec 2026: more colours, your own colours, From search, one filter row */
-.erp.erp-th-teal { --e-bg:#CDE7E8; --e-panel:#DCEFF0; --e-line:#84BFC2; --e-line2:#B3D8DA; --e-ink:#123F42; --e-blue:#0F7C82;
+:is(.erp, .tskin).erp-th-teal { --e-bg:#CDE7E8; --e-panel:#DCEFF0; --e-line:#84BFC2; --e-line2:#B3D8DA; --e-ink:#123F42; --e-blue:#0F7C82;
   --e-bar:linear-gradient(#F5FBFB,#DAEFF0 55%,#C7E5E7); --e-head:linear-gradient(#FDFFFF,#E0F1F2); --e-group:#E3F2F3; --e-hover:#F0F8F8; --e-pick:#DCEFF0; --e-rowline:#E5F1F2; --e-cap:linear-gradient(#4FA9AE,#16767C); }
-.erp.erp-th-purple { --e-bg:#DDD6EE; --e-panel:#E8E3F4; --e-line:#A797CF; --e-line2:#CABFE3; --e-ink:#2E2152; --e-blue:#5B3FA8;
+:is(.erp, .tskin).erp-th-purple { --e-bg:#DDD6EE; --e-panel:#E8E3F4; --e-line:#A797CF; --e-line2:#CABFE3; --e-ink:#2E2152; --e-blue:#5B3FA8;
   --e-bar:linear-gradient(#FAF8FD,#E7E1F4 55%,#D9D0EE); --e-head:linear-gradient(#FFFFFF,#EAE5F6); --e-group:#EDE8F7; --e-hover:#F6F3FB; --e-pick:#E6E0F4; --e-rowline:#EFEBF7; --e-cap:linear-gradient(#8A70CC,#57399E); }
-.erp.erp-th-orange { --e-bg:#F3DCC6; --e-panel:#F8E8D8; --e-line:#D9A271; --e-line2:#EBC9A8; --e-ink:#4F2A0C; --e-blue:#B8560F;
+:is(.erp, .tskin).erp-th-orange { --e-bg:#F3DCC6; --e-panel:#F8E8D8; --e-line:#D9A271; --e-line2:#EBC9A8; --e-ink:#4F2A0C; --e-blue:#B8560F;
   --e-bar:linear-gradient(#FEFAF6,#F7E5D2 55%,#F0D5BA); --e-head:linear-gradient(#FFFFFF,#F9EADB); --e-group:#FAEDE0; --e-hover:#FDF6EF; --e-pick:#F7E4D1; --e-rowline:#F7EDE3; --e-cap:linear-gradient(#E98F44,#B5550E);
   --e-bar-on:linear-gradient(#FFF6D9,#FFE29A 55%,#FFD465); }
-.erp.erp-th-navy { --e-bg:#C7CEE0; --e-panel:#D6DCEA; --e-line:#7E8DB4; --e-line2:#AEB9D3; --e-ink:#121C3D; --e-blue:#1F2E6E;
+:is(.erp, .tskin).erp-th-navy { --e-bg:#C7CEE0; --e-panel:#D6DCEA; --e-line:#7E8DB4; --e-line2:#AEB9D3; --e-ink:#121C3D; --e-blue:#1F2E6E;
   --e-bar:linear-gradient(#F6F7FB,#D9DEEC 55%,#C6CDE2); --e-head:linear-gradient(#FFFFFF,#DFE3EF); --e-group:#E2E6F1; --e-hover:#EFF1F7; --e-pick:#D9DEED; --e-rowline:#E6E9F2; --e-cap:linear-gradient(#3B4C8C,#1A2558); }
-.erp.erp-th-rose { --e-bg:#F2D6DF; --e-panel:#F8E5EB; --e-line:#DA97AC; --e-line2:#ECC3D0; --e-ink:#4D1527; --e-blue:#B23A61;
+:is(.erp, .tskin).erp-th-rose { --e-bg:#F2D6DF; --e-panel:#F8E5EB; --e-line:#DA97AC; --e-line2:#ECC3D0; --e-ink:#4D1527; --e-blue:#B23A61;
   --e-bar:linear-gradient(#FEF8FA,#F7E1E8 55%,#EFD0DA); --e-head:linear-gradient(#FFFFFF,#F9E8EE); --e-group:#FAEAF0; --e-hover:#FDF4F7; --e-pick:#F6E0E8; --e-rowline:#F8ECF0; --e-cap:linear-gradient(#DB7393,#A8335A); }
-.erp.erp-th-gold { --e-bg:#EDE3C4; --e-panel:#F5EED7; --e-line:#C8B272; --e-line2:#E0D2A6; --e-ink:#3E3208; --e-blue:#8A6D10;
+:is(.erp, .tskin).erp-th-gold { --e-bg:#EDE3C4; --e-panel:#F5EED7; --e-line:#C8B272; --e-line2:#E0D2A6; --e-ink:#3E3208; --e-blue:#8A6D10;
   --e-bar:linear-gradient(#FDFBF3,#F3EBD0 55%,#EADFB9); --e-head:linear-gradient(#FFFFFF,#F5EFDA); --e-group:#F6F0DC; --e-hover:#FBF8EE; --e-pick:#F2EACF; --e-rowline:#F5F0E1; --e-cap:linear-gradient(#C9A63E,#8C6C10);
   --e-bar-on:linear-gradient(#E7F1FF,#BDD7FA 55%,#9CC2F5); }
-.erp.erp-th-graphite { --e-bg:#CFD2D6; --e-panel:#DEE0E3; --e-line:#8E949C; --e-line2:#BDC1C7; --e-ink:#1E2328; --e-blue:#3A4550;
+:is(.erp, .tskin).erp-th-graphite { --e-bg:#CFD2D6; --e-panel:#DEE0E3; --e-line:#8E949C; --e-line2:#BDC1C7; --e-ink:#1E2328; --e-blue:#3A4550;
   --e-bar:linear-gradient(#F7F8F9,#DDE0E3 55%,#CDD1D5); --e-head:linear-gradient(#FFFFFF,#E3E5E8); --e-group:#E6E8EA; --e-hover:#F1F2F3; --e-pick:#DDE0E3; --e-rowline:#E9EBED; --e-cap:linear-gradient(#5B636D,#2E343B); }
-.erp.erp-th-custom {
+:is(.erp, .tskin).erp-th-custom {
   --e-bg: color-mix(in srgb, var(--e-base) 24%, white); --e-panel: color-mix(in srgb, var(--e-base) 14%, white);
   --e-line: color-mix(in srgb, var(--e-base) 55%, white); --e-line2: color-mix(in srgb, var(--e-base) 30%, white);
   --e-ink: color-mix(in srgb, var(--e-base) 40%, black); --e-blue: color-mix(in srgb, var(--e-base) 85%, black);
@@ -1245,3 +1247,55 @@ body.mx-resizing, body.mx-resizing * { cursor: col-resize !important; user-selec
 .ptitle h1 .mx-modbtn.has { background: var(--brand-2); border-color: var(--brand-2); color: #fff; }
 .ptitle h1 .mx-modbtn.has:hover { background: var(--brand); }
 .ptitle h1 .mx-modbtn b { font-size: 12px; margin-left: 3px; }
+
+.erp-look-note { color: #5B6F8F; }
+.erp-gc { font-weight: 700; }
+.mx-alone { margin: 2px 0 6px; padding: 4px 8px; font-size: 12.5px; color: #6B5200; background: #FFF6D9; border: 1px solid #EBD28A; border-radius: 3px; }
+@media (max-width: 900px) { .erp-bar3 { overflow: visible; } }
+
+/* =====================================================================
+   The Tasks module in the same look (client list, 24 Dec 2026). The portal's own
+   colour tokens are pointed at the look's, so buttons, tabs, filters and lists follow it.
+   ===================================================================== */
+.tskin {
+  --body: var(--e-font); --display: var(--e-font); --mono: var(--e-font);
+  --ink: var(--e-ink); --ink-2: color-mix(in srgb, var(--e-ink) 85%, white); --ink-3: color-mix(in srgb, var(--e-ink) 72%, white);
+  --brand: var(--e-blue); --brand-2: var(--e-blue); --brand-dk: var(--e-ink); --brand-wash: var(--e-pick, #E5EEFB); --brand-edge: var(--e-line);
+  --rule: var(--e-line2); --rule-2: var(--e-line); --paper-2: var(--e-group, #E6EFFB); --card-sunk: var(--e-group, #E6EFFB);
+  --t-fs: calc(var(--e-fs) + 1.5px); --t-pad: 9px;
+  font-family: var(--e-font); color: var(--e-ink); background: var(--e-bg); min-height: calc(100vh - var(--nav-h));
+}
+.tskin.erp-sp-tight { --t-pad: 3px; }
+.tskin.erp-sp-wide { --t-pad: 14px; }
+.tskin.erp-sp-xwide { --t-pad: 20px; }
+.tskin .phead { background: var(--e-bar); }
+.tskin .erp-bar3 { margin-bottom: 10px; border: 1px solid var(--e-line); position: relative; z-index: 45; }
+.tskin .erp-bar3 button { font: inherit; color: inherit; }
+.tskin .erp-bar3 { font-size: 13px; color: var(--e-ink); }
+.tskin .erp-bar3 > button { height: 26px; }
+.tskin .btn:not(.pri):not(.bad):not(.gh) { background: var(--e-bar); border: 1px solid var(--e-line); color: var(--e-ink); }
+.tskin .btn:not(.pri):not(.bad):not(.gh):hover { background: linear-gradient(#FFFBEA, #FFEDB2); }
+.tskin .tfilters input, .tskin .tfilters select, .tskin .tfilter-count, .tskin .tsort, .tskin .tfilters .datefld.sm > input[type="text"] { background: #fff; border: 1px solid var(--e-line2); border-radius: 3px; }
+.tskin .tfilters .tsort select { border: 0; }
+.tskin .tfilters input, .tskin .tfilters select { font-size: var(--t-fs); }
+.tskin .tlist, .tskin .ttotals, .tskin .task-projects, .tskin .panel { border-color: var(--e-line); border-radius: 3px; }
+.tskin .ttable { font-size: var(--t-fs); }
+.tskin .ttable th { font-size: var(--t-fs); background: var(--e-head); color: var(--e-ink); border-radius: 0; }
+.tskin .ttable td { padding-top: var(--t-pad); padding-bottom: var(--t-pad); border-color: var(--e-line2); }
+.tskin .ttable.tgrid th, .tskin .ttable.tgrid td { border-color: var(--e-line2); }
+.tskin .ttable.tgrid thead th { border-bottom-color: var(--e-line); }
+.tskin .ttable tbody tr:nth-child(even) td { background: var(--e-hover, #F7FAFE); }
+.tskin .ttable tbody tr:hover td { background: var(--e-group, #E6EFFB); }
+.tskin .ttable tbody tr.on td { background: var(--e-pick, #E5EEFB); }
+.tskin .tname, .tskin .pbar span, .tskin .tpill, .tskin .tprio, .tskin .tstage, .tskin .tdue { font-size: 1em; }
+.tskin .tstage, .tskin .tprio, .tskin .tpill { font-size: .92em; }
+.tskin .ttable .iconbtn { height: 26px; }
+.tskin .tfolders button, .tskin .tstages > button, .tskin .task-project-choices button { font-size: calc(var(--e-fs) + .5px); }
+.tskin .tfolders button { border-radius: 3px 3px 0 0; background: var(--e-bar); }
+.tskin .tfolders button[aria-selected="true"], .tskin .seg button[aria-pressed="true"], .tskin .task-project-choices button[aria-pressed="true"] { background: var(--e-bar-on); color: var(--e-ink); }
+.tskin .tfolders button[aria-selected="true"] { box-shadow: none; border-color: var(--e-line); }
+.tskin .tstages > button, .tskin .task-project-choices button { border-radius: 3px; }
+@media print { .tskin { background: none; } .tskin .phead { background: none; } }
+.tskin .tdetails { font-size: .93em; }
+.erp-look-row button:last-child { border-right: 1px solid var(--e-line2); }
+.erp-look-row button[aria-pressed="true"]:last-child { border-right-color: #D9A400; }
